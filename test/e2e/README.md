@@ -91,6 +91,22 @@ The scenario uses distinct appliance ASNs and two relays. The earlier appliance 
 `allowas-in`. With unique ASNs, the relays preserve the original VTEP next hops and
 neither appliance needs a direct peer session or relaxed AS-path loop checks.
 
+## EVPN multihoming and relay HA
+
+- Exercise the collection's normal deploy playbook. Use the test collection
+  for lab setup, fault injection, and assertions.
+- Name the fault precisely. Access-link loss, uplink loss, appliance outage,
+  FRR restart, and relay loss exercise different behavior.
+- Verify the relevant route or VTEP next hop as well as traffic in both directions
+  after convergence. When reporting zero loss, state the observation window.
+- Document lab actions that substitute for production behavior. For example,
+  manually taking down the access link after FRR requests `protodown` tests
+  failover once access is withdrawn. Automatic withdrawal needs validation on
+  the target NIC and driver.
+- Use packet captures or equivalent frame-level assertions for flood suppression
+  and split horizon. Known-unicast reachability leaves duplicate delivery and
+  reflection onto the originating Ethernet Segment unverified.
+
 ## CORENET-7503 end-to-end HA
 
 The `multihoming` scenario connects a multihomed pair of appliances and a shared LACP
