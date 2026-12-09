@@ -1,10 +1,11 @@
 ---
 # Managed by the evpn_onprem_appliance role. Rendered and applied with nmstatectl.
 # nmstate reconciles current -> desired (create/modify/recreate) and verifies.
-# Interface names stay conventional; NM profile names (ega-*) mark role ownership.
-# The physical trunk uses the same profile name whether it attaches to the bridge
-# directly or through the multihoming bond. Each fixed-VNI VXLAN is an access port,
-# and each gateway SVI is a VLAN sub-interface of the shared bridge.
+# Interface names stay conventional; the profiles we create carry ownership via their NM
+# profile name (ega-*). The trunk itself is NOT owned: we attach it to the vlan-aware trunk
+# bridge as a trunk port. Each fixed-VNI VXLAN is an access port on the shared bridge,
+# and each gateway SVI is a VLAN sub-interface of that bridge. In multihoming mode the
+# role owns the bond profile and configures the shared anycast MAC.
 #
 # Two things nmstate cannot express, handled by dispatchers: trunk-br's own VLAN membership
 # and the VXLAN neigh_suppress flag.
@@ -33,14 +34,17 @@ interfaces: []
     ipv6: {enabled: false}
 {% endif %}
 {% if stretches | length > 0 %}
-  - name: {{ trunk_interface }}
+{% for edge in _evpn_onprem_appliance_edges %}
+  - name: {{ edge.interface | to_json }}
     state: up
-    profile-name: {{ _evpn_onprem_appliance_trunk_profile }}
+    profile-name: {{ edge.trunk_profile | to_json }}
+{% endfor %}
 {% if _evpn_onprem_appliance_multihoming %}
-  - name: {{ _evpn_onprem_appliance_trunk_port }}
+{% for edge in _evpn_onprem_appliance_edges %}
+  - name: {{ edge.port }}
     type: bond
     state: up
-    profile-name: {{ _evpn_onprem_appliance_bond_profile }}
+    profile-name: {{ edge.bond_profile }}
     ipv4: {enabled: false}
     ipv6: {enabled: false}
     link-aggregation:
@@ -52,7 +56,8 @@ interfaces: []
         min_links: 1
         xmit_hash_policy: layer3+4
       port:
-        - {{ trunk_interface }}
+        - {{ edge.interface | to_json }}
+{% endfor %}
 {% endif %}
   - name: trunk-br
     type: linux-bridge
@@ -64,12 +69,14 @@ interfaces: []
       options:
         stp: {enabled: false}
       port:
-        - name: {{ _evpn_onprem_appliance_trunk_port }}
+{% for edge in _evpn_onprem_appliance_edges %}
+        - name: {{ edge.port | to_json }}
           vlan:
             mode: trunk
             trunk-tags:
 {% for s in stretches %}
               - id: {{ s.vlan }}
+{% endfor %}
 {% endfor %}
 {% for s in stretches %}
         - name: vxlan{{ 10000 + s.vlan }}
@@ -114,7 +121,7 @@ interfaces: []
   - name: {{ iface }}
     state: absent
 {% endfor %}
-{% if ipsec %}
+{% if (tunnel | default({})).type | default('wireguard') == 'ipsec' and not (_evpn_onprem_appliance_teardown | default(false)) %}
 {# While neither tunnel provides a route to a VPC, kernel policy rules drop its traffic rather than send cleartext
    VXLAN by a covering route: suppress-prefix-length skips main-table routes shorter than the VPC prefix, so only a
    tunnel's BGP route matches; otherwise the next rule blackholes. The route to ega-vtep's own address keeps the rules on its profile (nmstate stores
