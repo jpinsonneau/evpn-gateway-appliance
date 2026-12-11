@@ -25,6 +25,12 @@ images, an AMI and an Ansible collection. This public repository holds the colle
 
 - Trace the supported entry points and input sources before changing behavior.
   Add a fallback only when a supported caller needs it, and test through that caller.
+- Identify the supported starting releases before adding upgrade handling. Treat older,
+  unreleased `main` snapshots as development state unless a migration is explicitly
+  required. Test redeploy and teardown for the current configuration independently.
+- When an input or derived value changes from one item to a list, trace every caller,
+  including templates, service hooks, and test assertions. Check the existing
+  single-item case and verify that the new path handles every item.
 - For each review comment, check the current diff and follow the requested change
   where it fits the documented contract. If a different implementation is needed,
   name the caller, requirement or test that explains the difference.
