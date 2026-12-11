@@ -15,6 +15,7 @@
   gather_facts: false
   vars:
     edge_segments: ['03:02:65:67:61:00:01:00:00:01', '03:02:65:67:61:00:01:00:00:02']
+    edge_bonds: [trunk-bond1, trunk-es2]
     peer: "{{ groups['onprem_appliances'] | reject('equalto', inventory_hostname) | first }}"
   tasks:
     - name: Check Type-4 discovery and DF state for both segments
@@ -45,6 +46,28 @@
       delay: 2
       until: ead.rc == 0 and edge_segments | reject('in', ead.stdout) | list | length == 0
       loop: "{{ stretches }}"
+
+    - name: Redeploy the unchanged two-edge configuration
+      ansible.builtin.include_role:
+        name: network.evpn_gateway.evpn_onprem_appliance
+
+    - name: Read the FRR startup hooks
+      ansible.builtin.command: systemctl cat frr-container.service
+      register: frr_service
+      changed_when: false
+
+    - name: Verify both bonds get startup and redeploy FDB checks
+      vars:
+        startup_bonds: >-
+          {{ frr_service.stdout_lines | select('match', '^ExecStartPost=.*es-fdb-flush[.]sh ')
+             | map('split') | map('last') | list }}
+        redeploy_checks: "{{ _evpn_onprem_appliance_es_flush_result.results }}"
+      ansible.builtin.assert:
+        that:
+          - startup_bonds == edge_bonds
+          - (redeploy_checks | map(attribute='item') | list) == edge_bonds
+          - (redeploy_checks | map(attribute='rc') | list) == [0, 0]
+          - _evpn_onprem_appliance_es_flush_result is not changed
 
 - name: Verify appliance and customer-edge failover
   hosts: cloud_workload

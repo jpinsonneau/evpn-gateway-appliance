@@ -173,7 +173,8 @@ uses the shared anycast SVI MAC.
 
 With multihoming, the role works around an FRR bug: a MAC learned on the bond before its
 Ethernet Segment attaches is advertised without the ESI. After every FRR container start
-and every deploy, `/etc/ega/es-fdb-flush.sh` waits up to 30 seconds for the bond's local
+and every deploy, the role runs `/etc/ega/es-fdb-flush.sh` for each edge bond. Each check
+waits up to 30 seconds for that bond's local
 ES. Only if a local MAC on the bond lacks the ESI does it flush the bond's non-permanent
 FDB entries (including non-permanent static ones) once and log `ES_FDB_FLUSHED` with those
 MACs. A flush can cause brief flooding or loss. Failures of the check are ignored. A
