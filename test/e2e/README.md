@@ -96,6 +96,9 @@ neither appliance needs a direct peer session or relaxed AS-path loop checks.
 
 - Exercise the collection's normal deploy playbook. Use the test collection
   for lab setup, fault injection, and assertions.
+- Keep cluster bootstrap shared. Apply scenario-specific workload objects, such
+  as CUDNs and route advertisements, through Ansible test fixtures. Verify
+  workload EVPN state after applying the fixtures and before injecting faults.
 - Name the fault precisely. Access-link loss, uplink loss, appliance outage,
   FRR restart, and relay loss exercise different behavior.
 - Verify the relevant route or VTEP next hop as well as traffic in both directions
