@@ -28,20 +28,19 @@ kind_bridge=ega-kind-br
 relay_private_ip=10.100.0.1
 
 teardown() {
-	# Only remove what this run created: the kind network name is fixed, so a
-	# pre-existing one may belong to someone else. A failed cluster listing is
-	# an error, not "cluster absent".
+	# Only remove what this run created: the marker is authoritative because
+	# `kind get clusters` can fail when the host rebooted while the node
+	# containers were stopped, even though the cluster still exists.
+	local teardown_rc=0
 	if [ -f "${work_dir}/kind-cluster" ]; then
-		clusters="$(kind get clusters)"
-		if grep -qx "$cluster" <<< "$clusters"; then
-			kind delete cluster --name "$cluster"
-		fi
+		kind delete cluster --name "$cluster" || teardown_rc=$?
 		rm -f "${work_dir}/kind-cluster"
 	fi
 	if [ -f "${work_dir}/kind-network" ] && podman network exists kind; then
-		podman network rm kind
+		podman network rm kind || teardown_rc=$?
 	fi
 	rm -f "${work_dir}/kind-network"
+	return "$teardown_rc"
 }
 
 case "$cmd" in
