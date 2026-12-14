@@ -7,6 +7,18 @@
       loop: [eth1, eth2, eth3]
       changed_when: true
 
+    - name: Wait for both appliances to forward on the surviving Ethernet Segment
+      vars:
+        next_hops: >-
+          {{ (surviving_es.stdout | from_json).vteps | default([])
+             | selectattr('nexthopId', 'defined') | map(attribute='vtep') | sort }}
+      ansible.builtin.command: podman exec frr vtysh -c "show evpn es {{ outage.esi }} json"
+      register: surviving_es
+      changed_when: false
+      retries: 20
+      delay: 2
+      until: surviving_es.rc == 0 and next_hops == (both_vteps | sort)
+
     - name: Move the customer attachment while keeping its IP and MAC
       ansible.builtin.command: ip link set dev {{ item.port }} {{ item.controller }}
       delegate_to: customer

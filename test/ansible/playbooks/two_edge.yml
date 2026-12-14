@@ -12,7 +12,7 @@
 - name: Verify the appliances advertise both Ethernet Segments
   hosts: onprem_appliances
   become: true
-  gather_facts: false
+  gather_facts: true
   vars:
     edge_segments: ['03:02:65:67:61:00:01:00:00:01', '03:02:65:67:61:00:01:00:00:02']
     edge_bonds: [trunk-bond1, trunk-es2]

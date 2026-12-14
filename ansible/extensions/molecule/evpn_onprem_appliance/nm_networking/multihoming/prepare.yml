@@ -20,5 +20,19 @@
         - ip link set cpe1 up
       changed_when: true
 
+    - name: Add an operator profile with a custom MTU on each trunk
+      ansible.builtin.command: >-
+        nmcli connection add type ethernet ifname {{ item.interface }} con-name operator-{{ item.interface }}
+        ethernet.mtu {{ item.mtu }} ipv4.method disabled ipv6.method disabled
+      loop:
+        - {interface: "{{ trunk_interface }}", mtu: 1450}
+        - {interface: trunk1, mtu: 1460}
+      changed_when: true
+
+    - name: Activate the operator profiles before adoption
+      ansible.builtin.command: nmcli connection up id operator-{{ item }}
+      loop: ["{{ trunk_interface }}", trunk1]
+      changed_when: true
+
 - name: Configure the initial single-link trunk
   ansible.builtin.import_playbook: ../resources/converge.yml

@@ -1,11 +1,10 @@
 ---
 # Managed by the evpn_onprem_appliance role. Rendered and applied with nmstatectl.
 # nmstate reconciles current -> desired (create/modify/recreate) and verifies.
-# Interface names stay conventional; the profiles we create carry ownership via their NM
-# profile name (ega-*). The trunk itself is NOT owned: we attach it to the vlan-aware trunk
-# bridge as a trunk port. Each fixed-VNI VXLAN is an access port on the shared bridge,
-# and each gateway SVI is a VLAN sub-interface of that bridge. In multihoming mode the
-# role owns the bond profile and configures the shared anycast MAC.
+# Interface names stay conventional; NM profile names (ega-*) mark role ownership.
+# The physical trunk uses the same profile name whether it attaches to the bridge
+# directly or through the multihoming bond. Each fixed-VNI VXLAN is an access port,
+# and each gateway SVI is a VLAN sub-interface of the shared bridge.
 #
 # Two things nmstate cannot express, handled by dispatchers: trunk-br's own VLAN membership
 # and the VXLAN neigh_suppress flag.
