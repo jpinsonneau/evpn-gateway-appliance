@@ -120,7 +120,7 @@ interfaces: []
   - name: {{ iface }}
     state: absent
 {% endfor %}
-{% if (tunnel | default({})).type | default('wireguard') == 'ipsec' and not (_evpn_onprem_appliance_teardown | default(false)) %}
+{% if ipsec %}
 {# While neither tunnel provides a route to a VPC, kernel policy rules drop its traffic rather than send cleartext
    VXLAN by a covering route: suppress-prefix-length skips main-table routes shorter than the VPC prefix, so only a
    tunnel's BGP route matches; otherwise the next rule blackholes. The route to ega-vtep's own address keeps the rules on its profile (nmstate stores
