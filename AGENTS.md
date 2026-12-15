@@ -34,6 +34,9 @@ images, an AMI and an Ansible collection. This public repository holds the colle
 - For each review comment, check the current diff and follow the requested change
   where it fits the documented contract. If a different implementation is needed,
   name the caller, requirement or test that explains the difference.
+- Push each review fix to the PR branch before replying, and reference the commit
+  it lands in. A reply describing unpushed local work leaves the reviewer and CI
+  validating different code.
 - Exercise the shipped entry point in end-to-end tests. Use focused tests to
   verify the behavior that changed, then run relevant existing scenarios to catch
   regressions.

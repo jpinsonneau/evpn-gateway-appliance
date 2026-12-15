@@ -99,7 +99,12 @@ neither appliance needs a direct peer session or relaxed AS-path loop checks.
   as CUDNs and route advertisements, through Ansible test fixtures. Verify
   workload EVPN state after applying the fixtures and before injecting faults.
 - Name the fault precisely. Access-link loss, uplink loss, appliance outage,
-  FRR restart, and relay loss exercise different behavior.
+  FRR restart, and relay loss exercise different behavior, and each is detected
+  differently. State whether a convergence check waits on BFD or the BGP hold
+  timer, and size its retry window to that mechanism.
+- Close alternate lab paths when emulating a link failure. A relay cut from the
+  fabric can still reach the workload through the lab management network, so add
+  a blocking route and keep the intended fault the only path being exercised.
 - Verify the relevant route or VTEP next hop as well as traffic in both directions
   after convergence. When reporting zero loss, state the observation window.
 - Document lab actions that substitute for production behavior. For example,
