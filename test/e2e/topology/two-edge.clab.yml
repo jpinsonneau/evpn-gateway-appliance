@@ -19,17 +19,19 @@ topology:
   nodes:
     appliance-a:
       mgmt-ipv4: 172.20.20.21
+      binds:
+        - ./nm-unmanaged-underlay.conf:/etc/NetworkManager/conf.d/99-ega-unmanaged-underlay.conf:ro
       exec:
         # Match the package-manager fact of a booted bootc appliance.
         - touch /run/ostree-booted
-        - timeout 20 bash -c 'until nmcli dev set eth2 managed no; do sleep 1; done'
         - bash -ec 'ip addr replace 10.44.44.1/30 dev eth2; ip link set eth2 up; ip route replace 10.200.0.0/24 via 10.44.44.2 dev eth2; ip route replace 10.44.44.4/30 via 10.44.44.2 dev eth2'
     appliance-b:
       mgmt-ipv4: 172.20.20.22
+      binds:
+        - ./nm-unmanaged-underlay.conf:/etc/NetworkManager/conf.d/99-ega-unmanaged-underlay.conf:ro
       exec:
         # Match the package-manager fact of a booted bootc appliance.
         - touch /run/ostree-booted
-        - timeout 20 bash -c 'until nmcli dev set eth2 managed no; do sleep 1; done'
         - bash -ec 'ip addr replace 10.44.44.5/30 dev eth2; ip link set eth2 up; ip route replace 10.200.0.0/24 via 10.44.44.6 dev eth2; ip route replace 10.44.44.0/30 via 10.44.44.6 dev eth2'
     relay:
       mgmt-ipv4: 172.20.20.23
