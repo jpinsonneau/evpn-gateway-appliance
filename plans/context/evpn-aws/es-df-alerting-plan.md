@@ -101,3 +101,20 @@ member holds the DF).
   value.
 - Series prefix and label names (`ega_evpn_es_*`, `esi`, node identity via scrape labels) —
   confirm against the dashboard conventions in #44's `monitoring/` during review.
+
+## Validation
+
+- `make check OFFLINE=1` passed, including the promtool rule tests for
+  `EGAEvpnEsDfNotUnique`: healthy, two DFs, zero DFs, bypassed-DF and stale-member, and
+  no-eligible-member cases.
+- The producer's parser was checked against the ES-JSON shapes observed in the lab
+  (healthy pair, bypassed DF, not-ready member, remote-only segment), and the script ran
+  end to end against a faked `podman exec` with the exact expected textfile output.
+- On the rootful VM, the full `multihoming` scenario passed at `7703a0d` with the producer
+  deployed: the deploy runs it through `evpn_monitoring`, the scenario asserts exactly one
+  eligible DF per segment with fresh producers on both appliances after the failure
+  scenarios and relay outage cycles, and the teardown is clean. The run used a delta node
+  image carrying the textfile-enabled node-exporter unit; Prow's images job builds the
+  Containerfile change. Enabling node-exporter in the lab also exposed a latent unit bug —
+  `--no-collector.accelerator` is unsupported by the embedded payload and crash-looped
+  node-exporter in every appliance image; this story removes it.
