@@ -1,4 +1,5 @@
 // Phase ribbon: one segment per PLAY, clickable to seek the replay there.
+// A null onSeek (live tail mode) renders passive segments.
 
 import React from 'react';
 
@@ -13,7 +14,8 @@ export const PhaseRibbon = ({ phases, currentPhase, onSeek, count }) => {
           key={i}
           className={`ega-ribbon-segment${i === currentPhase ? ' ega-current' : i < currentPhase ? ' ega-done' : ''}`}
           title={p.name}
-          onClick={() => onSeek(p.startIndex)}
+          onClick={onSeek ? () => onSeek(p.startIndex) : undefined}
+          style={onSeek ? undefined : { cursor: 'default', opacity: 0.75 }}
         >
           {p.name}
         </div>

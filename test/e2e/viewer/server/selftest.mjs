@@ -169,6 +169,22 @@ for (const rule of MARKER_RULES) {
   );
 }
 
+// ---- 3. every server module must parse ---------------------------------------
+// The fixture above never imports index.mjs/export.mjs (their dependencies are
+// not installed under `make check`), so a module-level syntax error -- like a
+// bad regex literal -- would otherwise only surface on the next server start.
+// node --check parses without executing or resolving imports.
+
+import { execFileSync } from 'node:child_process';
+
+for (const f of fs.readdirSync(here).filter((f) => f.endsWith('.mjs'))) {
+  try {
+    execFileSync(process.execPath, ['--check', path.join(here, f)], { stdio: 'pipe' });
+  } catch (e) {
+    failures.push(`${f} fails to parse: ${String(e.stderr ?? e.message).split('\n')[0]}`);
+  }
+}
+
 // ---- verdict ----------------------------------------------------------------
 
 if (failures.length > 0) {

@@ -211,6 +211,9 @@ const App = () => {
 
   const autoPauseOn = status.autoPause === 'play';
   const canControl = status.mode !== 'idle';
+  // Pacing controls only make sense where events are paced: replay mode and
+  // standalone exports. Live tail freezes through the pause button instead.
+  const canPace = status.mode === 'replay' || embedded;
 
   return (
     <Page header={
@@ -250,7 +253,7 @@ const App = () => {
               <Button
                 variant={ButtonVariant.secondary}
                 onClick={() => control('step')}
-                isDisabled={!canControl || status.mode === 'ara'}
+                isDisabled={!canPace}
               >
                 <AngleDoubleRightIcon />
               </Button>
@@ -260,7 +263,7 @@ const App = () => {
                 <Switch
                   aria-label="Pause at each phase"
                   isChecked={autoPauseOn}
-                  isDisabled={!canControl || status.mode === 'ara'}
+                  isDisabled={!canPace}
                   onChange={(_event, checked) => control('autoPause', checked ? 'play' : 'off')}
                 />
                 pause per phase
@@ -277,7 +280,7 @@ const App = () => {
                   onChange={(e) => setSpeed(Number(e.target.value))}
                   onMouseUp={() => control('speed', speed)}
                   onTouchEnd={() => control('speed', speed)}
-                  disabled={status.mode !== 'replay' && !embedded}
+                  disabled={!canPace}
                 />
                 {speed}x
               </span>
@@ -285,7 +288,7 @@ const App = () => {
             <Button
               variant={ButtonVariant.control}
               onClick={() => control('restart')}
-              isDisabled={!canControl}
+              isDisabled={!canControl || status.mode === 'tail'}
             >
               <SyncAltIcon />
             </Button>
@@ -399,7 +402,7 @@ const App = () => {
           <PhaseRibbon
             phases={state?.phases ?? []}
             currentPhase={currentPhase}
-            onSeek={(idx) => control('seek', idx)}
+            onSeek={canPace ? (idx) => control('seek', idx) : null}
             count={state?.count}
           />
           <div className="ega-main">

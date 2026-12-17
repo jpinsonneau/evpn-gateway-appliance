@@ -85,6 +85,7 @@ export class Tailer extends Replayer {
     this.parser = new LogParser();
     this.watcher = null;
     this.pacer.speed = 1;
+    this.pending = []; // parsed but unemitted events while paused
   }
 
   start() {
@@ -98,6 +99,25 @@ export class Tailer extends Replayer {
   stop() {
     fs.unwatchFile(this.logPath);
     super.stop();
+  }
+
+  control(op, arg) {
+    // Pausing a live tail freezes the view while the log keeps growing;
+    // resume drains the backlog in one burst before the status update.
+    if (op === 'resume' && this.pacer.paused && this.pending.length > 0) {
+      const backlog = this.pending;
+      this.pending = [];
+      for (const ev of backlog) this.emitParsed(ev);
+    }
+    this.pacer.control(op, arg);
+  }
+
+  emitParsed(ev) {
+    this.events.push(ev);
+    this.pacer.events = this.events;
+    const msg = { type: 'event', index: this.events.length - 1, event: ev };
+    msg.actions = actionsFor(ev, this.ctx);
+    this.emit(msg);
   }
 
   poll() {
@@ -118,12 +138,12 @@ export class Tailer extends Replayer {
       return; // file not there (yet); watchFile will retry
     }
     for (const ev of this.parser.push(text.split('\n'))) {
-      this.events.push(ev);
-      this.pacer.events = this.events;
-      const msg = { type: 'event', index: this.events.length - 1, event: ev };
-      msg.actions = actionsFor(ev, this.ctx);
-      this.emit(msg);
+      if (this.pacer.paused) {
+        this.pending.push(ev);
+        continue;
+      }
+      this.emitParsed(ev);
     }
-    this.emit(this.pacer.status());
+    if (!this.pacer.paused) this.emit(this.pacer.status());
   }
 }
