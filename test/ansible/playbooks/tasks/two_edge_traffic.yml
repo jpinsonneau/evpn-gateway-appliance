@@ -26,4 +26,7 @@
   ansible.builtin.command: ping -I br-vni10100 -c 5 -W 1 10.42.1.10
   register: workload_probe
   changed_when: false
+  retries: 20
+  delay: 2
+  until: workload_probe.rc == 0 and workload_probe.stdout is search('(?:^|\s)0(?:\.0+)?% packet loss(?:[,\s]|$)')
   failed_when: workload_probe.rc != 0 or workload_probe.stdout is not search('(?:^|\s)0(?:\.0+)?% packet loss(?:[,\s]|$)')
