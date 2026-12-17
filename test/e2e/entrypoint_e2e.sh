@@ -199,6 +199,10 @@ run_scenario() (
 		local out="${EGA_ARTIFACT_DIR}/e2e-viewer-summary.html"
 		command -v node >/dev/null 2>&1 || { echo ">> viewer export skipped: no node" >&2; return 0; }
 		[ -s "$log" ] || { echo ">> viewer export skipped: empty ansible.log" >&2; return 0; }
+		# Ship the raw log alongside the export so the artifacts are self-sufficient
+		# (inspect, replay, re-export). Safe because this scenario's exit trap already
+		# fails the run if a test pre-shared key leaked into the log.
+		cp "$log" "${EGA_ARTIFACT_DIR}/ansible.log" || echo ">> viewer export: log copy failed (ignored)" >&2
 		# Point the viewer at the staged topology dir so the canvas matches the lab that ran.
 		EGA_VIEWER_CLAB_DIR="${lab_dir}" node "${self_dir}/viewer/server/export-cli.mjs" \
 			--export "$log" \
