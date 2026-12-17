@@ -14,7 +14,9 @@
 #   EGA_EE_IMAGE      execution environment that runs deploy.yml (make ee-image)  [default: localhost/evpn-gateway-appliance-ee:local]
 #   EGA_WORK_DIR      host dir for the lab working files (clab lab dir, keys, inventory);
 #                     mounted at the same path on host and in-container  [default: /tmp/ega/work]
-#   EGA_ARTIFACT_DIR  host dir for produced artifacts (reserved; nothing is written here yet);
+#   EGA_ARTIFACT_DIR  host dir for produced artifacts: the lane writes the per-scenario topology
+#                     viewer export (e2e-viewer-summary.html) there, and run_remote.sh copies the
+#                     dir back into the CI artifact dir on Prow;
 #                     out of the checkout, Prow sets this to $ARTIFACTS  [default: /tmp/ega/artifact]
 #   EGA_SCENARIOS     comma-separated scenario names; entrypoint discovers all by default
 #   EGA_STAGE         full (deploy+validate+teardown) | deploy (leave up) | destroy  [default: full]
