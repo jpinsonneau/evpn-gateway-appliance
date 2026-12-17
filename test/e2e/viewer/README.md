@@ -1,0 +1,148 @@
+# EGA e2e topology viewer
+
+A live view of the e2e lane: the lab topology on a canvas, colored by what the
+run is doing to it. When the multihoming test takes appliance-a's access link
+down, kills its FRR container, or disconnects a relay, you watch it go red,
+watch the surviving nodes converge, and watch recovery — next to the ansible
+task feed, phase by phase.
+
+Built for learning the lane as much as for debugging it: the glossary tab
+explains every EVPN concept the test exercises (ES, DF, VTEP, BFD, Type-1/2/4
+routes), and selecting a node shows its role and recent activity.
+
+```text
+  ┌────────────────────────────────────────────────────────────────────┐
+  │ masthead: topology ▾   ▶/⏸   speed ▬▬▬○  ↻   scrubber ▬▬▬○  512/1503│
+  │ ribbon:  [Validate inputs] [Deploy cloud infra] [Deploy appliance]…│
+  │ ┌────────────────────────────────────────────┐ ┌─────────────────┐ │
+  │ │   ON-PREM      TRANSPORT FABRIC    CLOUD   │ │ Feed | Node | ▾ │ │
+  │ │  edge-host ──┬── appliance-a ═══╗ tgw      │ │ ▶ PLAY …        │ │
+  │ │             └── appliance-b ═══╣═╝ │ ╲     │ │ TASK Take the…  │ │
+  │ │        (LACP ES)     ‖BGP‖  relay-a  ╲    │ │ changed:[relay-a]│ │
+  │ │                            relay-b   kind │ │ ⟳ retrying …    │ │
+  │ │        ═══▶ VXLAN edge-host ⇢ ha-probe    │ │                 │ │
+  │ └────────────────────────────────────────────┘ └─────────────────┘ │
+  └────────────────────────────────────────────────────────────────────┘
+```text
+
+## Three sources, one viewer
+
+| Mode | What it shows | When to use |
+| --- | --- | --- |
+| `replay` | A finished `ansible.log` paced at a chosen speed, scrubber + phase ribbon | Reviewing a run, demos, learning the lane |
+| `tail` | The `ansible.log` a lane is writing right now | Watching a run in progress |
+| `ara` | Results streamed by the [ARA](https://github.com/ansible-community/ara) callback while the lane runs | Structured live view (host attribution, per-task detail) |
+
+Replay works with zero integration — the parser reads the default-callback
+output that `entrypoint_e2e.sh` already tee's to `${lab_dir}/ansible.log`, plus
+the `>>` harness markers. The rules engine maps task names and their result
+hosts ("`changed: [relay-a]`", "`ok: [localhost -> appliance-a]`") to node
+states. ARA mode needs the opt-in callback wiring below.
+
+## Quickstart
+
+```bash
+# once
+cd test/e2e/viewer/server && npm install
+cd ../ui && npm install && npm run build
+
+# replay a lane's log (try one speed first; 60x ≈ 2 min for a full lane)
+cd ../server
+node index.mjs --topology multihoming-ha --log <lab_dir>/ansible.log --speed 60
+# → http://127.0.0.1:8899
+
+# tail a run in progress
+node index.mjs --topology multihoming-ha --tail <lab_dir>/ansible.log
+
+# follow an ARA server
+node index.mjs --topology multihoming-ha --ara http://127.0.0.1:8000
+```text
+
+Start it with no flags to pick a source from the UI. In dev, run `npm run dev`
+in `ui/` for hot reload (proxies `/api` to the server).
+
+The default `multihoming-ha` topology is a standalone snapshot of the relay-HA
+lane (two relays, kind speakers). Every `topology/*.clab.yml` is also
+auto-discovered (grid layout, generic rules), so the other lanes can be viewed
+today and curated sidecars can be added beside it.
+
+## Enabling ARA recording in the lane (opt-in)
+
+ARA Records Ansible streams every play/task/result to an API server as the
+lane runs. CI is unaffected — recording activates only when `EGA_ARA_API` is
+set.
+
+**1.** Start a server reachable from the lab host (the EE runs `--net=host`):
+
+```bash
+mkdir -p ~/.ara/server
+podman run -d --name ara-server -p 8000:8000 \
+  -v ~/.ara/server:/opt/ara:Z docker.io/recordsansible/ara-api:latest
+```
+
+**2.** Run the lane with the env var. The EE ships the `ara` callback at a stable
+path (`ANSIBLE_CALLBACK_PLUGINS=/usr/local/share/ara-callback-plugins` in
+the EE image; `entrypoint_e2e.sh` wires the env):
+
+```bash
+EGA_ARA_API=http://127.0.0.1:8000 bash test/e2e/run.sh
+```
+
+**3.** Point the viewer at it: `node index.mjs --topology multihoming-ha --ara http://127.0.0.1:8000`
+— or browse the ARA UI itself at the same URL.
+
+Security note: ARA records task output. The lane's keys are test-only by
+design (`TEST_ONLY_EGA_IPSEC` guard), but keep the ARA server local and
+ephemeral, and never point it at a lane that handles real credentials.
+
+## How it fits together
+
+```text
+ansible.log (tee'd)      ARA API server           clab topology files
+      │ replay/tail            │ ara                     │
+      ▼                        ▼                         ▼
+  ┌──────────────────── server (Node/Express) ──────────────────┐
+  │ parse.mjs   line → events      topology.mjs  clab+sidecars  │
+  │ rules.mjs   events → graph actions (down/up/DF/…)           │
+  │ replay.mjs  pacing, seek;  ara.mjs  live polling            │
+  └───────────────┬─────────────────────────────────────────────┘
+                  │ SSE: reset | event+actions | status | done
+                  ▼
+  ┌────────────── ui (React + PatternFly react-topology) ──────┐
+  │ state.js folds the stream; TopologyCanvas reflects it into  │
+  │ the graph; TaskFeed/NodePanel/Glossary/PhaseRibbon panels    │
+  └──────────────────────────────────────────────────────────────┘
+```text
+
+- **Fold model:** every SSE message is an event plus the graph actions it
+  triggers. The client folds messages into state, so *seek* is just
+  re-folding from a reset — the scrubber and phase ribbon jump anywhere in
+  the run, and a page reload replays the journal server-side.
+- **Rules** (`server/rules.mjs`) are regex + host-attribution rules keyed by
+  topology family. Adding a new lane's semantics means adding rules, not
+  code paths: match task names, resolve the node from the result host or
+  `delegate_to`, emit actions.
+- **Topologies** (`server/topologies/`) are JSON sidecars; standalone ones
+  carry the whole node/link model (used for the relay-HA snapshot), others
+  merge presentation data onto a `clab` file, which stays the source of
+  truth.
+
+## Repo layout
+
+```text
+viewer/
+├── README.md               this file
+├── server/                 Express API + SSE + parsers (npm install)
+│   ├── index.mjs           CLI + endpoints
+│   ├── parse.mjs           ansible.log line parser
+│   ├── rules.mjs           event → graph-action rules
+│   ├── replay.mjs          pacing engine + live tail
+│   ├── ara.mjs             ARA API adapter
+│   ├── topology.mjs        sidecar + clab loader
+│   └── topologies/         curated topology snapshots
+└── ui/                     Vite + React + PatternFly (npm install && npm run build)
+    └── src/                App, canvas, feed, node panel, glossary, ribbon
+```text
+
+Node-only dev tool: nothing here runs in CI, and `make check` ignores it.
+Keep commits to this directory self-contained.
