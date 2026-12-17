@@ -1,6 +1,6 @@
 // EGA e2e topology viewer -- app shell.
 // Connects to the server's SSE stream (replay / live tail / ARA), folds events
-// into graph state, and drives the canvas + feed + detail panel.
+// into graph state, and drives the canvas + feed + detail panels.
 
 import React from 'react';
 import {
@@ -23,15 +23,12 @@ import {
   Tooltip,
 } from '@patternfly/react-core';
 import { Select, SelectOption, SelectVariant } from '@patternfly/react-core/deprecated';
-import {
-  PlayIcon,
-  PauseIcon,
-  SyncAltIcon,
-  InfoCircleIcon,
-} from '@patternfly/react-icons';
+import { PlayIcon, PauseIcon, SyncAltIcon, InfoCircleIcon } from '@patternfly/react-icons';
 import { TopologyCanvas } from './TopologyCanvas.jsx';
 import { TaskFeed } from './TaskFeed.jsx';
 import { NodePanel } from './NodePanel.jsx';
+import { EdgePanel } from './EdgePanel.jsx';
+import { SourcePanel } from './SourcePanel.jsx';
 import { GlossaryPanel } from './GlossaryPanel.jsx';
 import { PhaseRibbon } from './PhaseRibbon.jsx';
 import { createInitialState, applyEvent } from './state.js';
@@ -41,10 +38,12 @@ const App = () => {
   const [topology, setTopology] = React.useState(null);
   const [state, setState] = React.useState(null);
   const [status, setStatus] = React.useState({ mode: 'idle' });
-  const [selectedId, setSelectedId] = React.useState(null);
+  const [selection, setSelection] = React.useState(null); // {type:'node'|'edge', id}
+  const [sourceView, setSourceView] = React.useState(null); // {kind:'file',path,line} | {kind:'log',index}
   const [tab, setTab] = React.useState('feed');
   const [speed, setSpeed] = React.useState(60);
   const [scrubValue, setScrubValue] = React.useState(0);
+  const [epoch, setEpoch] = React.useState(0);
   const [sourceForm, setSourceForm] = React.useState({
     topologyId: 'multihoming-ha',
     mode: 'replay',
@@ -52,7 +51,6 @@ const App = () => {
     araUrl: 'http://127.0.0.1:8000',
   });
   const [topoOpen, setTopoOpen] = React.useState(false);
-  const esRef = React.useRef(null);
 
   // Load topology list + default topology.
   React.useEffect(() => {
@@ -74,12 +72,12 @@ const App = () => {
   // SSE subscription: fold stream messages into state.
   React.useEffect(() => {
     const es = new EventSource('/api/stream');
-    esRef.current = es;
     es.onmessage = (m) => {
       const msg = JSON.parse(m.data);
       if (msg.type === 'reset') {
         setState((s) => (topology ? createInitialState(topology) : s));
         setStatus((st) => ({ ...st, ...msg }));
+        setEpoch((e) => e + 1);
         return;
       }
       if (msg.type === 'status') {
@@ -92,7 +90,7 @@ const App = () => {
           // Skip journal replays of events already folded (index is monotonic
           // after a reset).
           if (msg.index < s.cursor) return s;
-          return applyEvent(s, msg);
+          return applyEvent(s, msg, topology);
         });
         setScrubValue(msg.index + 1);
         return;
@@ -127,7 +125,8 @@ const App = () => {
     const topo = await fetch(`/api/topology/${id}`).then((r) => r.json());
     setTopology(topo);
     setState(createInitialState(topo));
-    setSelectedId(null);
+    setSelection(null);
+    setSourceView(null);
     setSourceForm((f) => ({ ...f, topologyId: id }));
   };
 
@@ -148,10 +147,35 @@ const App = () => {
     return null;
   }, [state]);
 
-  const selectedNode = topology?.nodes.find((n) => n.id === selectedId) ?? null;
+  // Canvas selection: node ids are bare, edge ids are "edge-<linkId>".
+  const onSelect = (id) => {
+    if (!id) {
+      setSelection(null);
+      return;
+    }
+    if (id.startsWith('edge-')) {
+      setSelection({ type: 'edge', id: id.slice('edge-'.length) });
+      setTab('details');
+    } else {
+      setSelection({ type: 'node', id });
+      setTab('details');
+    }
+  };
+
+  const selectedNode = selection?.type === 'node' ? topology?.nodes.find((n) => n.id === selection.id) ?? null : null;
+  const selectedLink = selection?.type === 'edge' ? topology?.links.find((l) => l.id === selection.id) ?? null : null;
+
+  const openSource = (path, line) => {
+    setSourceView({ kind: 'file', path, line });
+    setTab('source');
+  };
+  const openLog = (index) => {
+    setSourceView({ kind: 'log', index, context: 18 });
+    setTab('source');
+  };
 
   return (
-    <Page masthead={
+    <Page header={
       <Masthead>
         <MastheadMain>
           <MastheadBrand>
@@ -320,7 +344,12 @@ const App = () => {
           <div className="ega-main">
             <div className="ega-canvas-wrap">
               {topology && state ? (
-                <TopologyCanvas topology={topology} state={state} onSelect={(id) => { setSelectedId(id); setTab(id ? 'node' : 'feed'); }} selectedId={selectedId} />
+                <TopologyCanvas
+                  topology={topology}
+                  state={state}
+                  onSelect={onSelect}
+                  selectedId={selection ? (selection.type === 'node' ? selection.id : `edge-${selection.id}`) : null}
+                />
               ) : null}
               <div className="ega-legend">
                 <span className="ega-legend-item"><span className="ega-dot ega-dot-unknown" /> unknown</span>
@@ -344,20 +373,41 @@ const App = () => {
                 </Tooltip>
               </div>
             </div>
-            <div className="ega-side-panel">
+            <div className={`ega-side-panel${tab === 'source' ? ' ega-side-wide' : ''}`}>
               <Tabs activeKey={tab} onSelect={(_e, k) => setTab(k)} style={{ padding: '0 16px' }}>
                 <Tab eventKey="feed" title={<TabTitleText>Feed</TabTitleText>} />
-                <Tab eventKey="node" title={<TabTitleText>Node</TabTitleText>} />
+                <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
+                <Tab eventKey="source" title={<TabTitleText>Source</TabTitleText>} />
                 <Tab eventKey="glossary" title={<TabTitleText>Glossary</TabTitleText>} />
               </Tabs>
               {tab === 'feed' ? <TaskFeed events={state?.events ?? []} currentTask={currentTask} /> : null}
-              {tab === 'node' ? (
+              {tab === 'details' && selection?.type === 'node' ? (
                 <NodePanel
                   node={selectedNode}
-                  status={selectedId ? state?.nodeStatus[selectedId] : null}
-                  badges={selectedId ? state?.badges[selectedId] : null}
-                  events={state?.events ?? []}
+                  state={state}
+                  topology={topology}
+                  epoch={epoch}
+                  onSeek={(idx) => control('seek', idx)}
+                  onOpenSource={openSource}
+                  onOpenLog={openLog}
                 />
+              ) : null}
+              {tab === 'details' && selection?.type === 'edge' ? (
+                <EdgePanel
+                  link={selectedLink}
+                  state={state}
+                  onSeek={(idx) => control('seek', idx)}
+                  onOpenSource={openSource}
+                  onGoNode={(id) => onSelect(id)}
+                />
+              ) : null}
+              {tab === 'details' && !selection ? (
+                <div className="ega-panel">
+                  <p className="ega-muted">Select a node or link in the topology to inspect it.</p>
+                </div>
+              ) : null}
+              {tab === 'source' ? (
+                <SourcePanel target={sourceView} onClose={() => { setSourceView(null); setTab('details'); }} />
               ) : null}
               {tab === 'glossary' ? <GlossaryPanel /> : null}
             </div>
@@ -372,8 +422,9 @@ const GlossaryMini = () => (
   <div style={{ maxWidth: 320, fontSize: 12 }}>
     The lane deploys two EVPN appliances as one Ethernet Segment behind an edge
     LACP bundle, relays carrying the BGP EVPN control plane, and kind-hosted
-    speakers on the cloud side. Watch nodes turn red as the test takes links
-    down, then recover. See the Glossary tab for the terms.
+    speakers on the cloud side. Click any node or link for its details,
+    timeline and the configs that define it; watch nodes turn red as the test
+    takes links down, then recover. See the Glossary tab for the terms.
   </div>
 );
 

@@ -338,3 +338,286 @@ body,
   color: #c7c9cb;
   font-size: 13px;
 }
+
+/* --- detail panels (node / edge) ------------------------------------------ */
+
+.ega-panel {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 16px 24px;
+  font-size: 13px;
+}
+
+.ega-panel-head .ega-chip-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.ega-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.ega-chip-up { background: #1a4b34; color: #7ee0a0; }
+.ega-chip-down { background: #640000; color: #ff8a8a; }
+.ega-chip-degraded { background: #5c4407; color: #ffd166; }
+.ega-chip-provisioning { background: #1d3a5f; color: #8bc1f7; }
+.ega-chip-unknown { background: #3c3f42; color: #c7c9cb; }
+.ega-chip-active { background: #2b4107; color: #c4ee7a; }
+.ega-chip-role { background: #3c3f42; color: #c7c9cb; }
+.ega-chip-df { background: #f0ab00; color: #151515; }
+.ega-chip-crash { background: #ee0000; color: #ffffff; }
+
+.ega-hint {
+  color: #9aa0a6;
+  font-size: 11.5px;
+  margin: 6px 0 2px;
+}
+
+.ega-detail {
+  color: #c7c9cb;
+  margin: 8px 0 4px;
+}
+
+.ega-snapshot {
+  color: #8a8d90;
+  font-size: 11.5px;
+  font-style: italic;
+  border-left: 3px solid #4a4d50;
+  padding-left: 8px;
+  margin: 8px 0;
+}
+
+.ega-muted { color: #8a8d90; }
+
+.ega-section {
+  margin-top: 16px;
+}
+
+.ega-section-title {
+  font-weight: 700;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #d2d2d2;
+  border-bottom: 1px solid #3c3f42;
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+}
+
+.ega-section-hint {
+  color: #9aa0a6;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+
+.ega-timeline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.ega-timeline-row:hover {
+  background: #2e3235;
+}
+
+.ega-timeline-task {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #c7c9cb;
+}
+
+.ega-recap {
+  font-family: var(--pf-v5-global--FontFamily--monospace);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  background: #212427;
+  padding: 8px;
+  border-radius: 4px;
+  margin: 0;
+}
+
+.ega-source-row {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 0;
+}
+
+.ega-source-row a {
+  color: #8bc1f7;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+
+.ega-source-row a:hover {
+  text-decoration: underline;
+}
+
+.ega-path {
+  font-size: 11px;
+  color: #6a6e73;
+  font-family: var(--pf-v5-global--FontFamily--monospace);
+}
+
+.ega-ref-text {
+  font-family: var(--pf-v5-global--FontFamily--monospace);
+  font-size: 10.5px;
+  color: #8a8d90;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.ega-activity-row {
+  border-bottom: 1px solid #2e3235;
+}
+
+.ega-activity-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 2px;
+  cursor: default;
+}
+
+.ega-activity-status {
+  font-family: var(--pf-v5-global--FontFamily--monospace);
+  font-size: 10.5px;
+  font-weight: 700;
+  min-width: 64px;
+}
+
+.ega-activity-status.ega-status-ok { color: #57c98a; }
+.ega-activity-status.ega-status-changed { color: #f0ab00; }
+.ega-activity-status.ega-status-failed,
+.ega-activity-status.ega-status-fatal { color: #ff5a5a; }
+.ega-activity-status.ega-status-skipping,
+.ega-activity-status.ega-status-ignored { color: #6a6e73; }
+.ega-activity-status.ega-status-retry { color: #f0ab00; }
+
+.ega-activity-task {
+  flex: 1;
+  font-size: 12px;
+  color: #c7c9cb;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ega-activity-row .ega-log-btn {
+  font-size: 10px;
+  padding: 0 4px;
+}
+
+.ega-body {
+  font-family: var(--pf-v5-global--FontFamily--monospace);
+  font-size: 10.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #191c1e;
+  border: 1px solid #2e3235;
+  border-radius: 4px;
+  padding: 8px;
+  margin: 4px 0 8px;
+  max-height: 280px;
+  overflow: auto;
+  color: #a8ccd8;
+}
+
+.ega-endpoint-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 6px 0;
+  font-size: 12.5px;
+}
+
+.ega-endpoint-row a {
+  color: #8bc1f7;
+  cursor: pointer;
+}
+
+.ega-link-arrow {
+  color: #6a6e73;
+}
+
+/* --- source viewer --------------------------------------------------------- */
+
+.ega-side-wide {
+  width: min(58vw, 900px) !important;
+}
+
+.ega-source-panel {
+  padding-top: 8px;
+}
+
+.ega-source-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.ega-source-path {
+  font-family: var(--pf-v5-global--FontFamily--monospace);
+  font-size: 11px;
+  color: #8a8d90;
+  margin-top: 2px;
+}
+
+.ega-code {
+  font-family: var(--pf-v5-global--FontFamily--monospace);
+  font-size: 11.5px;
+  line-height: 1.5;
+  background: #191c1e;
+  border: 1px solid #2e3235;
+  border-radius: 4px;
+  padding: 8px 0;
+  margin: 8px 0 0;
+  overflow: auto;
+  max-height: calc(100vh - 220px);
+}
+
+.ega-code-line {
+  display: flex;
+  white-space: pre;
+}
+
+.ega-code-line:hover {
+  background: #232629;
+}
+
+.ega-code-anchor {
+  background: #3d3407;
+  outline: 1px solid #f0ab0055;
+}
+
+.ega-code-no {
+  min-width: 48px;
+  text-align: right;
+  padding-right: 12px;
+  color: #5b6066;
+  user-select: none;
+}
+
+.ega-code-text {
+  color: #d8dade;
+  padding-right: 16px;
+}
+
+.ega-error {
+  color: #ff5a5a;
+}

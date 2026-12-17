@@ -7,7 +7,7 @@
 // "waiting for convergence" moments.
 
 import fs from 'node:fs';
-import { parseLine, taskLabel } from './parse.mjs';
+import { LogParser } from './parse.mjs';
 import { createCtx, actionsFor } from './rules.mjs';
 
 const BASE_DELAY = {
@@ -138,26 +138,10 @@ export class Replayer {
   }
 }
 
-// Parse a full log file into events.
+// Parse a full log file into events (with line numbers and result bodies).
 export function loadLogFile(path) {
-  const text = fs.readFileSync(path, 'utf8');
-  const state = { inRecap: false };
-  const events = [];
-  let currentTask = null;
-  let currentPlay = null;
-  for (const raw of text.split('\n')) {
-    const ev = parseLine(raw, state);
-    if (!ev) continue;
-    if (ev.type === 'task') currentTask = ev.name;
-    if (ev.type === 'play') {
-      currentPlay = ev.name;
-      currentTask = null;
-    }
-    ev.task = currentTask ? taskLabel(currentTask) : null;
-    ev.play = currentPlay;
-    events.push(ev);
-  }
-  return events;
+  const parser = new LogParser();
+  return parser.push(fs.readFileSync(path, 'utf8').split('\n'));
 }
 
 // Live-tail mode: a Replayer whose queue grows as the log is written.
@@ -166,9 +150,7 @@ export class Tailer extends Replayer {
     super(opts);
     this.logPath = opts.logPath;
     this.offset = 0;
-    this.state = { inRecap: false };
-    this.currentTask = null;
-    this.currentPlay = null;
+    this.parser = new LogParser();
     this.watcher = null;
   }
 
@@ -201,16 +183,7 @@ export class Tailer extends Replayer {
     } catch {
       return; // file not there (yet); watchFile will retry
     }
-    for (const raw of text.split('\n')) {
-      const ev = parseLine(raw, this.state);
-      if (!ev) continue;
-      if (ev.type === 'task') this.currentTask = ev.name;
-      if (ev.type === 'play') {
-        this.currentPlay = ev.name;
-        this.currentTask = null;
-      }
-      ev.task = this.currentTask ? taskLabel(this.currentTask) : null;
-      ev.play = this.currentPlay;
+    for (const ev of this.parser.push(text.split('\n'))) {
       this.events.push(ev);
       this.emitEvent(this.events.length - 1);
     }

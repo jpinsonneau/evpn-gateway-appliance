@@ -25,6 +25,23 @@ routes), and selecting a node shows its role and recent activity.
   └────────────────────────────────────────────────────────────────────┘
 ```text
 
+## What you can do
+
+- **Watch the run**: nodes pulse by state (provisioning blue, up green, degraded
+  amber, down red), DF and FRR-crash badges appear, BGP sessions render dashed,
+  and the VXLAN path animates when traffic checks pass. Pause, scrub, change
+  speed, or click a phase in the ribbon to jump anywhere in the run.
+- **Click any node** for its full story: status timeline (each transition names
+  the task that caused it and jumps the replay there), every recorded result
+  with expandable full task output, the host's play recap, and — the
+  "jump into the configs" part — curated links to the clab definition, the
+  deploying role, and every reference to the node found in the checkout, each
+  opening the file in the source viewer anchored to the line.
+- **Click any link** for its kind (physical clab link, BGP session, VXLAN
+  path), its endpoints, and its own status timeline.
+- **Follow the log**: every result row has a `log` button that opens the raw
+  `ansible.log` excerpt around that task, highlighted.
+
 ## Three sources, one viewer
 
 | Mode | What it shows | When to use |
@@ -125,7 +142,14 @@ ansible.log (tee'd)      ARA API server           clab topology files
 - **Topologies** (`server/topologies/`) are JSON sidecars; standalone ones
   carry the whole node/link model (used for the relay-HA snapshot), others
   merge presentation data onto a `clab` file, which stays the source of
-  truth.
+  truth. Sidecars can carry curated `sources` per node (repo paths open in
+  the built-in source viewer; URLs open externally), and the parser + rules
+  expose everything else (line numbers, result bodies, timelines) that the
+  detail panels show.
+- **Endpoints** for the panels: `/api/events?host=` (every recorded result
+  for a node, with bodies), `/api/references?name=` (grep of the checkout,
+  the "jump into the configs" list), `/api/source?path=` (file viewer,
+  anchored), `/api/log?index=` (raw log excerpt around an event).
 
 ## Repo layout
 
@@ -141,7 +165,7 @@ viewer/
 │   ├── topology.mjs        sidecar + clab loader
 │   └── topologies/         curated topology snapshots
 └── ui/                     Vite + React + PatternFly (npm install && npm run build)
-    └── src/                App, canvas, feed, node panel, glossary, ribbon
+    └── src/                App, canvas, feed, node/edge panels, source viewer, glossary, ribbon
 ```text
 
 Node-only dev tool: nothing here runs in CI, and `make check` ignores it.

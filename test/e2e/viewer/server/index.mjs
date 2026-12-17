@@ -39,8 +39,12 @@ const PORT = Number(arg('port', 8899));
 const app = express();
 app.use(express.json());
 
+// The repo the viewer ships in (this file: <root>/test/e2e/viewer/server).
+const REPO_ROOT = path.resolve(here, '..', '..', '..', '..');
+
 let source = null;
 let currentMode = 'idle';
+let currentLogPath = null;
 
 function setSource(newSource) {
   if (source) {
@@ -99,6 +103,8 @@ function startSource({ mode, logPath, topologyId, speed, araUrl }) {
     source = patched(r);
     r.start();
   }
+  currentMode = mode ?? 'replay';
+  currentLogPath = mode === 'ara' ? null : logPath ?? null;
   return { mode: currentMode, count: source.events?.length ?? null };
 }
 
@@ -156,6 +162,122 @@ app.get('/api/status', (_req, res) => {
     count: source.events?.length ?? null,
   });
 });
+
+// Every recorded event that touched a node (host or delegate), newest last.
+// Reads the journal so seek/reset can't desync the panel from the run.
+app.get('/api/events', (req, res) => {
+  if (!source?.journal) return res.json([]);
+  const { host, limit } = req.query;
+  const out = [];
+  for (const m of source.journal) {
+    if (m.type !== 'event') continue;
+    const ev = m.event;
+    if (ev.type !== 'result' && ev.type !== 'retry' && ev.type !== 'recap') continue;
+    if (host && ev.host !== host && ev.delegate !== host) continue;
+    out.push({ index: m.index, event: ev, actions: m.actions });
+    if (limit && out.length >= Number(limit)) break;
+  }
+  res.json(out);
+});
+
+// Serve a repo file for the source viewer. Path is repo-relative; traversal
+// outside REPO_ROOT is refused.
+app.get('/api/source', (req, res) => {
+  const rel = String(req.query.path ?? '');
+  const abs = path.resolve(REPO_ROOT, rel);
+  if (abs !== REPO_ROOT && !abs.startsWith(REPO_ROOT + path.sep)) {
+    return res.status(403).json({ error: 'path outside the repository' });
+  }
+  let text;
+  try {
+    const stat = fs.statSync(abs);
+    if (!stat.isFile() || stat.size > 2 * 1024 * 1024) {
+      return res.status(404).json({ error: 'not a readable file' });
+    }
+    text = fs.readFileSync(abs, 'utf8');
+  } catch {
+    return res.status(404).json({ error: 'not found' });
+  }
+  const lines = text.split('\n');
+  if (lines.length > 8000) lines.length = 8000; // sanity cap; viewer shows a window
+  res.json({ path: rel, lines, total: lines.length });
+});
+
+// Where a node is referenced in this checkout: the "jump into the config"
+// feature. Scans config-ish files (clab topologies, inventories, roles,
+// playbooks, scripts) for the node name.
+app.get('/api/references', async (req, res) => {
+  const name = String(req.query.name ?? '');
+  if (!name || !/^[\w.-]+$/.test(name)) return res.json([]);
+  try {
+    res.json(await findReferences(name));
+  } catch (e) {
+    res.status(500).json({ error: String(e.message ?? e) });
+  }
+});
+
+// Raw ansible.log excerpt around an event, for "show in log".
+app.get('/api/log', (req, res) => {
+  const index = Number(req.query.index);
+  const context = Math.min(60, Number(req.query.context ?? 18));
+  const msg = source?.journal?.find((m) => m.type === 'event' && m.index === index);
+  const lineNo = msg?.event?.lineNo;
+  if (!lineNo || !currentLogPath || !fs.existsSync(currentLogPath)) {
+    return res.status(404).json({ error: 'no log context for this event' });
+  }
+  const lines = fs.readFileSync(currentLogPath, 'utf8').split('\n');
+  const from = Math.max(1, lineNo - context);
+  const to = Math.min(lines.length, lineNo + context);
+  res.json({ path: currentLogPath, from, to, lineNo, lines: lines.slice(from - 1, to) });
+});
+
+// ---- reference scan --------------------------------------------------------
+
+const TEXT_EXT = new Set(['.yml', '.yaml', '.sh', '.py', '.json', '.j2', '.cfg', '.toml', '.ini', '.env']);
+const TEXT_NAME = /^(Makefile.*|Dockerfile.*|Containerfile.*|\.env.*|.*\.env)$/;
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', '__pycache__', '.ansible', 'plans', 'docs', '.t3', 'image', 'ci']);
+
+const refCache = new Map();
+async function findReferences(name) {
+  if (refCache.has(name)) return refCache.get(name);
+  const out = [];
+  const stack = [REPO_ROOT];
+  while (stack.length > 0 && out.length < 120) {
+    const dir = stack.pop();
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const ent of entries) {
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        if (SKIP_DIRS.has(ent.name)) continue;
+        stack.push(p);
+        continue;
+      }
+      const ext = path.extname(ent.name);
+      if (!TEXT_EXT.has(ext) && !TEXT_NAME.test(ent.name)) continue;
+      let lines;
+      try {
+        const stat = fs.statSync(p);
+        if (stat.size > 1024 * 1024) continue;
+        lines = fs.readFileSync(p, 'utf8').split('\n');
+      } catch {
+        continue;
+      }
+      for (let i = 0; i < lines.length && out.length < 120; i++) {
+        if (lines[i].includes(name)) {
+          out.push({ path: path.relative(REPO_ROOT, p), lineNo: i + 1, text: lines[i].trim().slice(0, 200) });
+          break; // one match per file keeps the list readable
+        }
+      }
+    }
+  }
+  refCache.set(name, out);
+  return out;
+}
 
 // Serve the built UI (npm run build in ui/). In dev, run vite (ui/) which
 // proxies /api here.

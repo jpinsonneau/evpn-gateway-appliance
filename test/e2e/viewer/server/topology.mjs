@@ -21,6 +21,7 @@ const SIDECAR_DIR = path.join(here, 'topologies');
 // The containerlab topologies live in the e2e harness dir: test/e2e/topology
 // (this file is in test/e2e/viewer/server).
 const CLAB_DIR = path.resolve(here, '..', '..', 'topology');
+const REPO_ROOT = path.resolve(here, '..', '..', '..', '..');
 
 export function listTopologies() {
   const out = [];
@@ -79,8 +80,24 @@ export function fromClab(id, clabFile, sidecar = {}) {
 
   const links = (doc?.topology?.links ?? []).map((l, i) => {
     const [a, b] = l.endpoints.map((e) => e.split(':')[0]);
-    return { id: `link-${i}`, source: a, target: b, kind: 'physical' };
+    return {
+      id: `link-${i}`,
+      source: a,
+      target: b,
+      kind: 'physical',
+      endpoints: l.endpoints, // raw "node:port" pairs from the clab file
+    };
   });
+
+  // Every node defined in the clab file can jump straight to its definition.
+  for (const n of nodes) {
+    if (clabNodes[n.id]) {
+      n.sources = [
+        { label: `clab definition in ${path.basename(clabFile)}`, path: path.relative(REPO_ROOT, clabFile) },
+        ...(n.sources ?? []),
+      ];
+    }
+  }
 
   // Sidecar-only virtual nodes (e.g. kind-cluster pods a clab file does not model).
   for (const [name, def] of Object.entries(sidecar.virtualNodes ?? {})) {

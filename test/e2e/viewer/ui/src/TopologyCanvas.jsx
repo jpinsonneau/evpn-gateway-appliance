@@ -26,6 +26,7 @@ import {
   EdgeStyle,
   EdgeAnimationSpeed,
   SELECTION_EVENT,
+  useSelection,
   useVisualizationController,
 } from '@patternfly/react-topology';
 import {
@@ -94,14 +95,16 @@ const CrashBadge = ({ element }) => (
 // Custom node: DefaultNode + role icon + status colors + DF/crash badges.
 // observer: these render inside the controller's surface (not as React
 // children), so they must observe the mobx element data themselves.
+// useSelection (controlled) wires click-to-select through the SELECTION_EVENT.
 const EgaNode = observer(({ element }) => {
   const data = element.getData() ?? {};
   const status = data.status ?? 'unknown';
   const badges = data.badges ?? {};
   const RoleIcon = RoleIcons[data.role] ?? ServerIcon;
+  const [, onSelect] = useSelection({ controlled: true });
 
   return (
-    <g className={`ega-node ega-status-${status}`}>
+    <g className={`ega-node ega-status-${status}`} onClick={onSelect}>
       <DefaultNode element={element} showStatusDecorator className={`ega-node-shape ega-${data.role}`}>
         <g transform={`translate(${NODE_SIZE / 2 - 14}, ${NODE_SIZE / 2 - 14})`}>
           <RoleIcon style={{ color: '#e0e0e0' }} width={28} height={28} />
@@ -119,8 +122,9 @@ const EgaEdge = observer(({ element }) => {
   const data = element.getData() ?? {};
   const cls = `ega-edge ega-edge-${data.kind ?? 'physical'}`;
   const stateCls = data.status === 'down' ? ' ega-edge-down' : data.status === 'degraded' ? ' ega-edge-degraded' : data.status === 'active' ? ' ega-edge-active' : '';
+  const [, onSelect] = useSelection({ controlled: true });
   return (
-    <g className={cls + stateCls}>
+    <g className={cls + stateCls} onClick={onSelect}>
       <DefaultEdge element={element} />
     </g>
   );
