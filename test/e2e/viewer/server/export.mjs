@@ -60,6 +60,12 @@ export function buildStandalone({ topology, journal, logLines, logName, distDir 
     throw new Error('export inliner missed a CSS asset reference');
   }
 
+  // The Spyglass html lens uses the artifact's <title> as its section header
+  // (see prow's pkg/spyglass/lenses/html). Stamp the scenario (topology id)
+  // into the title so the four sections are distinguishable on the job page.
+  const title = `EGA e2e viewer — ${topology.id}`;
+  html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title>`);
+
   const embed = { topology, journal, logLines, logName, count: journal.length };
   const embedJson = JSON.stringify(embed).replace(/</g, '\\u003c');
   html = html.replace('<head>', `<head>\n<script>window.__EGA_EMBED__=${embedJson};</script>`);

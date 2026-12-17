@@ -231,7 +231,7 @@ const App = () => {
           <MastheadBrand>
             <span style={{ fontWeight: 700 }}>EGA</span>
             <span style={{ opacity: 0.7 }}> e2e topology viewer</span>
-            {embedded ? <span style={{ opacity: 0.5, marginLeft: 8, fontSize: 12 }}>(standalone export)</span> : null}
+            {embedded ? <span style={{ opacity: 0.5, marginLeft: 8, fontSize: 12 }}>(standalone export — {EMBED.topology?.id})</span> : null}
           </MastheadBrand>
         </MastheadMain>
         <MastheadContent>
