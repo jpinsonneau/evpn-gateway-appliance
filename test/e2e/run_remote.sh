@@ -207,6 +207,7 @@ EGA_WORK_DIR="/tmp/ega/work" \
 EGA_ENTRYPOINT="${EGA_ENTRYPOINT}" \
 EGA_SCENARIOS="${EGA_SCENARIOS:-}" \
 EGA_STAGE="${EGA_STAGE:-full}" \
+EGA_ARA_API="${EGA_ARA_API:-}" \
 bash test/e2e/run.sh
 EOF
 

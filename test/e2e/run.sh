@@ -19,6 +19,9 @@
 #   EGA_SCENARIOS     comma-separated scenario names; entrypoint discovers all by default
 #   EGA_STAGE         full (deploy+validate+teardown) | deploy (leave up) | destroy  [default: full]
 #                     e2e deploy/destroy require one explicit EGA_SCENARIOS name
+#   EGA_ARA_API       optional ARA API server URL (e.g. http://127.0.0.1:8000); when set,
+#                     playbook results are recorded live for the topology viewer
+#                     (test/e2e/viewer). Unset (the default, including CI): no recording.
 #   EGA_E2E_SRC       bind this repo checkout over the image's baked /src for live dev of the
 #                     harness (topology/inventory/entrypoint/tests) — NOT the collection,
 #                     which comes from EGA_EE_IMAGE. (default: unset -> use the baked /src)
@@ -100,6 +103,7 @@ rc=0
 	-e "EGA_WORK_DIR=$EGA_WORK_DIR" \
 	-e "EGA_ARTIFACT_DIR=$EGA_ARTIFACT_DIR" \
 	-e "EGA_STAGE=$EGA_STAGE" \
+	-e "EGA_ARA_API=${EGA_ARA_API:-}" \
 	-w /src/test/e2e \
 	"$EGA_E2E_IMAGE" ./"$EGA_ENTRYPOINT" || rc=$?
 

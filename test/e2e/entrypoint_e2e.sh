@@ -34,13 +34,25 @@ export CONTAINERLAB_RUNTIME="podman"
 # Run a collection playbook from the execution environment, the same artifact AAP runs.
 # Launch it as a sibling on the host runtime through the mounted socket. run.sh mounts
 # the work dir at the same path here and on the host so the EE can bind the staged files.
+# With EGA_ARA_API set, results stream live to an ARA API server (see test/e2e/viewer).
 ee_playbook() {
 	local pb="$1"
 	echo ">> ansible-playbook ${pb} (via execution environment: $EGA_EE_IMAGE)"
+	local -a ara_env=()
+	if [ -n "${EGA_ARA_API:-}" ]; then
+		echo ">> recording results to ARA: ${EGA_ARA_API}"
+		ara_env=(
+			-e ANSIBLE_CALLBACK_PLUGINS=/usr/local/share/ara-callback-plugins
+			-e ANSIBLE_CALLBACKS_ENABLED=ara_default
+			-e ARA_API_CLIENT=http
+			-e "ARA_API_SERVER=${EGA_ARA_API}"
+		)
+	fi
 	podman-remote --url "unix://${EGA_RUNTIME_SOCK}" run --rm --net=host --user 0 \
 		-v "${EGA_WORK_DIR}:${EGA_WORK_DIR}:Z" \
 		-e ANSIBLE_HOST_KEY_CHECKING=False \
 		-e "KUBECONFIG=${EGA_WORK_DIR}/kubeconfig" \
+		"${ara_env[@]}" \
 		-w "${lab_dir}" \
 		"$EGA_EE_IMAGE" \
 		ansible-playbook -i "${lab_dir}/inventory/hosts.yml" \
