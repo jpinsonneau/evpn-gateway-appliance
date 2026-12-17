@@ -1,6 +1,8 @@
 // EGA e2e topology viewer -- app shell.
-// Connects to the server's SSE stream (replay / live tail / ARA), folds events
-// into graph state, and drives the canvas + feed + detail panels.
+// Two runtimes, one UI:
+//   live     against the Node server (replay / tail / ARA over SSE)
+//   embedded a standalone export (window.__EGA_EMBED__) with a baked-in run
+// Both feed the same fold; controls dispatch to whichever runtime is active.
 
 import React from 'react';
 import {
@@ -13,6 +15,7 @@ import {
   Title,
   Button,
   ButtonVariant,
+  Switch,
   Tabs,
   Tab,
   TabTitleText,
@@ -23,7 +26,13 @@ import {
   Tooltip,
 } from '@patternfly/react-core';
 import { Select, SelectOption, SelectVariant } from '@patternfly/react-core/deprecated';
-import { PlayIcon, PauseIcon, SyncAltIcon, InfoCircleIcon } from '@patternfly/react-icons';
+import {
+  PlayIcon,
+  PauseIcon,
+  SyncAltIcon,
+  InfoCircleIcon,
+  AngleDoubleRightIcon,
+} from '@patternfly/react-icons';
 import { TopologyCanvas } from './TopologyCanvas.jsx';
 import { TaskFeed } from './TaskFeed.jsx';
 import { NodePanel } from './NodePanel.jsx';
@@ -32,12 +41,19 @@ import { SourcePanel } from './SourcePanel.jsx';
 import { GlossaryPanel } from './GlossaryPanel.jsx';
 import { PhaseRibbon } from './PhaseRibbon.jsx';
 import { createInitialState, applyEvent } from './state.js';
+import { EMBED, hasServer, fetchSource } from './api.js';
+import { EmbeddedViewer } from './embedded.mjs';
 
 const App = () => {
-  const [topologies, setTopologies] = React.useState([]);
-  const [topology, setTopology] = React.useState(null);
-  const [state, setState] = React.useState(null);
-  const [status, setStatus] = React.useState({ mode: 'idle' });
+  const embedded = !!EMBED;
+  const embeddedRef = React.useRef(null);
+
+  const [topologies, setTopologies] = React.useState(embedded ? [EMBED.topology] : []);
+  const [topology, setTopology] = React.useState(embedded ? EMBED.topology : null);
+  const [state, setState] = React.useState(embedded ? createInitialState(EMBED.topology) : null);
+  const [status, setStatus] = React.useState(
+    embedded ? { mode: 'replay', count: EMBED.count, paused: false, speed: 60 } : { mode: 'idle' }
+  );
   const [selection, setSelection] = React.useState(null); // {type:'node'|'edge', id}
   const [sourceView, setSourceView] = React.useState(null); // {kind:'file',path,line} | {kind:'log',index}
   const [tab, setTab] = React.useState('feed');
@@ -52,8 +68,9 @@ const App = () => {
   });
   const [topoOpen, setTopoOpen] = React.useState(false);
 
-  // Load topology list + default topology.
+  // Load topology list + default topology (live mode only).
   React.useEffect(() => {
+    if (embedded) return;
     fetch('/api/topologies')
       .then((r) => r.json())
       .then((list) => {
@@ -69,11 +86,9 @@ const App = () => {
       .catch((e) => console.error(e));
   }, []);
 
-  // SSE subscription: fold stream messages into state.
-  React.useEffect(() => {
-    const es = new EventSource('/api/stream');
-    es.onmessage = (m) => {
-      const msg = JSON.parse(m.data);
+  // Message handler shared by the SSE stream and the embedded player.
+  const handleMsg = React.useCallback(
+    (msg) => {
       if (msg.type === 'reset') {
         setState((s) => (topology ? createInitialState(topology) : s));
         setStatus((st) => ({ ...st, ...msg }));
@@ -82,6 +97,7 @@ const App = () => {
       }
       if (msg.type === 'status') {
         setStatus((st) => ({ ...st, ...msg }));
+        if (typeof msg.speed === 'number') setSpeed(msg.speed);
         return;
       }
       if (msg.type === 'event') {
@@ -102,16 +118,35 @@ const App = () => {
       if (msg.type === 'error') {
         setStatus((st) => ({ ...st, error: msg.message }));
       }
-    };
-    return () => es.close();
-  }, [topology]);
+    },
+    [topology]
+  );
 
-  const control = (op, arg) =>
+  // Subscribe: SSE in live mode, the embedded player in exports.
+  React.useEffect(() => {
+    if (embedded) {
+      const v = new EmbeddedViewer();
+      embeddedRef.current = v;
+      v.subscribe(handleMsg);
+      v.start();
+      return () => v.subscribe(() => {})();
+    }
+    const es = new EventSource('/api/stream');
+    es.onmessage = (m) => handleMsg(JSON.parse(m.data));
+    return () => es.close();
+  }, [handleMsg, embedded]);
+
+  const control = (op, arg) => {
+    if (embedded) {
+      embeddedRef.current?.control(op, arg);
+      return;
+    }
     fetch('/api/control', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ op, arg }),
     });
+  };
 
   const startSource = (body) =>
     fetch('/api/source', {
@@ -174,6 +209,9 @@ const App = () => {
     setTab('source');
   };
 
+  const autoPauseOn = status.autoPause === 'play';
+  const canControl = status.mode !== 'idle';
+
   return (
     <Page header={
       <Masthead>
@@ -181,30 +219,53 @@ const App = () => {
           <MastheadBrand>
             <span style={{ fontWeight: 700 }}>EGA</span>
             <span style={{ opacity: 0.7 }}> e2e topology viewer</span>
+            {embedded ? <span style={{ opacity: 0.5, marginLeft: 8, fontSize: 12 }}>(standalone export)</span> : null}
           </MastheadBrand>
         </MastheadMain>
         <MastheadContent>
           <div className="ega-controls" style={{ width: '100%', justifyContent: 'flex-end' }}>
-            <Select
-              variant={SelectVariant.single}
-              aria-label="Topology"
-              onToggle={() => setTopoOpen((o) => !o)}
-              onSelect={(_e, id) => onTopologyChange(id)}
-              selections={topology?.id ?? []}
-              isOpen={topoOpen}
-              width="280px"
-            >
-              {topologies.map((t) => (
-                <SelectOption key={t.id} value={t.id}>{t.name}</SelectOption>
-              ))}
-            </Select>
+            {!embedded && (
+              <Select
+                variant={SelectVariant.single}
+                aria-label="Topology"
+                onToggle={() => setTopoOpen((o) => !o)}
+                onSelect={(_e, id) => onTopologyChange(id)}
+                selections={topology?.id ?? []}
+                isOpen={topoOpen}
+                width="280px"
+              >
+                {topologies.map((t) => (
+                  <SelectOption key={t.id} value={t.id}>{t.name}</SelectOption>
+                ))}
+              </Select>
+            )}
             <Button
               variant={status.paused ? ButtonVariant.primary : ButtonVariant.secondary}
               onClick={() => control(status.paused ? 'resume' : 'pause')}
-              isDisabled={status.mode === 'idle'}
+              isDisabled={!canControl}
             >
               {status.paused ? <PlayIcon /> : <PauseIcon />}
             </Button>
+            <Tooltip content={<div>Play until the next phase boundary, then pause</div>}>
+              <Button
+                variant={ButtonVariant.secondary}
+                onClick={() => control('step')}
+                isDisabled={!canControl || status.mode === 'ara'}
+              >
+                <AngleDoubleRightIcon />
+              </Button>
+            </Tooltip>
+            <Tooltip content={<div>Pause automatically at every phase (play) boundary</div>}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                <Switch
+                  aria-label="Pause at each phase"
+                  isChecked={autoPauseOn}
+                  isDisabled={!canControl || status.mode === 'ara'}
+                  onChange={(checked) => control('autoPause', checked ? 'play' : 'off')}
+                />
+                pause per phase
+              </span>
+            </Tooltip>
             <Tooltip content={<div>Playback speed multiplier</div>}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <input
@@ -216,7 +277,7 @@ const App = () => {
                   onChange={(e) => setSpeed(Number(e.target.value))}
                   onMouseUp={() => control('speed', speed)}
                   onTouchEnd={() => control('speed', speed)}
-                  disabled={status.mode !== 'replay'}
+                  disabled={status.mode !== 'replay' && !embedded}
                 />
                 {speed}x
               </span>
@@ -224,7 +285,7 @@ const App = () => {
             <Button
               variant={ButtonVariant.control}
               onClick={() => control('restart')}
-              isDisabled={status.mode === 'idle'}
+              isDisabled={!canControl}
             >
               <SyncAltIcon />
             </Button>
@@ -237,7 +298,7 @@ const App = () => {
               onChange={(e) => setScrubValue(Number(e.target.value))}
               onMouseUp={() => control('seek', scrubValue)}
               onTouchEnd={() => control('seek', scrubValue)}
-              disabled={status.mode !== 'replay'}
+              disabled={status.mode !== 'replay' && !embedded}
               aria-label="Scrub through the run"
             />
             <span style={{ fontSize: 12, color: '#c7c9cb', minWidth: 90, textAlign: 'right' }}>

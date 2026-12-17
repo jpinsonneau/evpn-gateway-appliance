@@ -4,6 +4,7 @@
 import React from 'react';
 import { Button, ButtonVariant, Title, Tooltip } from '@patternfly/react-core';
 import { ExternalLinkAltIcon, TimesIcon } from '@patternfly/react-icons';
+import { fetchLogExcerpt, fetchSource, hasServer } from './api.js';
 
 export const SourcePanel = ({ target, onClose }) => {
   const [content, setContent] = React.useState(null);
@@ -15,14 +16,25 @@ export const SourcePanel = ({ target, onClose }) => {
     let cancelled = false;
     setContent(null);
     setError(null);
-    const url =
-      target.kind === 'log'
-        ? `/api/log?index=${target.index}&context=${target.context ?? 18}`
-        : `/api/source?path=${encodeURIComponent(target.path)}`;
-    fetch(url)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((data) => !cancelled && setContent(data))
-      .catch((e) => !cancelled && setError(String(e.message ?? e)));
+    if (target.kind === 'log') {
+      fetchLogExcerpt(target.index, target.context ?? 18)
+        .then((data) => {
+          if (cancelled) return;
+          if (!data) throw new Error('no log context for this event');
+          setContent(data);
+        })
+        .catch((e) => !cancelled && setError(String(e.message ?? e)));
+    } else if (!hasServer()) {
+      setError('standalone export: open repo files in the live viewer');
+    } else {
+      fetchSource(target.path)
+        .then((data) => {
+          if (cancelled) return;
+          if (!data) throw new Error('not found');
+          setContent(data);
+        })
+        .catch((e) => !cancelled && setError(String(e.message ?? e)));
+    }
     return () => {
       cancelled = true;
     };

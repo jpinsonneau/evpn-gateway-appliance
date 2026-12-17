@@ -16,6 +16,8 @@ export function createCtx(topology) {
     family: topology.family ?? 'default',
     up: new Set(),
     down: new Set(),
+    degraded: new Set(),
+    current: {}, // nodeId -> last status set by rules
     isolated: null,
     disconnectedRelay: null,
     nodeIds: new Set(topology.nodes.map((n) => n.id)),
@@ -154,7 +156,7 @@ export function actionsFor(ev, ctx) {
     for (const rule of MARKER_RULES) {
       if (rule.re.test(ev.text)) actions.push(...rule.action(ctx));
     }
-    return actions;
+    return commit(ctx, actions);
   }
 
   if (ev.type !== 'result' && ev.type !== 'retry') return actions;
@@ -169,6 +171,25 @@ export function actionsFor(ev, ctx) {
         actions.push({ type: 'node', id, status: 'up' });
       }
     }
+    // A successful result clears a generic failure flag (lane-agnostic rule:
+    // failed checks mark a node degraded until it recovers).
+    for (const id of [ev.delegate, ev.host]) {
+      if (id && ctx.degraded.has(id) && !ctx.down.has(id) && ctx.current[id] === 'degraded') {
+        ctx.degraded.delete(id);
+        actions.push({ type: 'node', id, status: 'up' });
+      }
+    }
+  }
+
+  // Lane-agnostic: a failed or unreachable task paints its node amber so any
+  // lane's failing checks show on the canvas, not just curated ones.
+  if (ev.type === 'result' && (ev.status === 'failed' || ev.status === 'fatal')) {
+    for (const id of [ev.delegate, ev.host]) {
+      if (id && ctx.nodeIds.has(id) && !ctx.down.has(id)) {
+        ctx.degraded.add(id);
+        actions.push({ type: 'node', id, status: 'degraded' });
+      }
+    }
   }
 
   if (ev.type === 'result') {
@@ -181,6 +202,22 @@ export function actionsFor(ev, ctx) {
     }
   }
 
+  return commit(ctx, actions);
+}
+
+// Track per-node current status in ctx so cross-task rules and the generic
+// failure rule can reason about the last known state.
+function commit(ctx, actions) {
+  for (const a of actions) {
+    if (a.type !== 'node') continue;
+    const prev = ctx.current[a.id];
+    ctx.current[a.id] = a.status;
+    if (a.status === 'down') ctx.down.add(a.id);
+    if (a.status === 'up' || a.status === 'recovering') {
+      ctx.down.delete(a.id);
+      if (a.status === 'up') ctx.degraded.delete(a.id);
+    }
+  }
   return actions;
 }
 

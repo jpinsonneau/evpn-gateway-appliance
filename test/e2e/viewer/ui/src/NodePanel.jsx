@@ -3,9 +3,10 @@
 // config sources and a repo reference search ("jump into the configs").
 
 import React from 'react';
-import { Title, Button, ButtonVariant, Chip, EmptyState, EmptyStateVariant, EmptyStateHeader, EmptyStateBody, Tooltip } from '@patternfly/react-core';
-import { ExternalLinkAltIcon, SearchIcon, AngleRightIcon, AngleDownIcon } from '@patternfly/react-icons';
+import { Title, Button, ButtonVariant, EmptyState, EmptyStateVariant, EmptyStateHeader, EmptyStateBody, Tooltip } from '@patternfly/react-core';
+import { ExternalLinkAltIcon, SearchIcon, AngleRightIcon } from '@patternfly/react-icons';
 import { STATUS_TEXT } from './state.js';
+import { fetchEvents, fetchReferences, hasServer } from './api.js';
 
 const STATUS_CLASS = {
   up: 'ega-chip-up',
@@ -33,12 +34,10 @@ export const NodePanel = ({ node, state, topology, epoch, onSeek, onOpenSource, 
     setRefs(null);
     setExpanded(new Set());
     setActivityLimit(40);
-    fetch(`/api/events?host=${encodeURIComponent(node.id)}`)
-      .then((r) => r.json())
+    fetchEvents(node.id)
       .then((rows) => !cancelled && setArchive(rows))
       .catch(() => !cancelled && setArchive([]));
-    fetch(`/api/references?name=${encodeURIComponent(node.id)}`)
-      .then((r) => r.json())
+    fetchReferences(node.id)
       .then((rows) => !cancelled && setRefs(Array.isArray(rows) ? rows : []))
       .catch(() => !cancelled && setRefs([]));
     return () => {
@@ -108,21 +107,30 @@ export const NodePanel = ({ node, state, topology, epoch, onSeek, onOpenSource, 
       ) : null}
 
       <Section title="Configs" hint="definitions, roles and checks">
-        {(node.sources ?? []).map((src, i) => (
-          <div key={i} className="ega-source-row">
-            {src.url ? (
-              <a href={src.url} target="_blank" rel="noreferrer">
-                <ExternalLinkAltIcon /> {src.label}
-              </a>
-            ) : (
-              <a onClick={() => onOpenSource(src.path)}>
-                <AngleRightIcon /> {src.label}
-              </a>
-            )}
-            {src.path ? <span className="ega-muted ega-path">{src.path}</span> : null}
-          </div>
-        ))}
-        {refs === null ? (
+        {(node.sources ?? []).map((src, i) => {
+          // Repo files need the live server; exports keep external links only.
+          if (src.path && !hasServer()) return null;
+          return (
+            <div key={i} className="ega-source-row">
+              {src.url ? (
+                <a href={src.url} target="_blank" rel="noreferrer">
+                  <ExternalLinkAltIcon /> {src.label}
+                </a>
+              ) : (
+                <a onClick={() => onOpenSource(src.path)}>
+                  <AngleRightIcon /> {src.label}
+                </a>
+              )}
+              {src.path ? <span className="ega-muted ega-path">{src.path}</span> : null}
+            </div>
+          );
+        })}
+        {!hasServer() ? (
+          <p className="ega-hint">
+            Standalone export: reference search and the source viewer need the
+            live viewer (run the server against a checkout).
+          </p>
+        ) : refs === null ? (
           <span className="ega-muted"><SearchIcon /> searching the checkout…</span>
         ) : refs.length === 0 ? (
           <span className="ega-muted">No references to <code>{node.id}</code> in this checkout.</span>

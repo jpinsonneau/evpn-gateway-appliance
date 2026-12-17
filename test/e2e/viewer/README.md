@@ -37,10 +37,61 @@ routes), and selecting a node shows its role and recent activity.
   "jump into the configs" part — curated links to the clab definition, the
   deploying role, and every reference to the node found in the checkout, each
   opening the file in the source viewer anchored to the line.
+- **Step through tests**: the *pause per phase* switch stops the replay at every
+  play boundary; the *step* button plays to the next phase and stops. The
+  scrubber and phase ribbon still jump anywhere directly.
 - **Click any link** for its kind (physical clab link, BGP session, VXLAN
   path), its endpoints, and its own status timeline.
 - **Follow the log**: every result row has a `log` button that opens the raw
   `ansible.log` excerpt around that task, highlighted.
+
+## Lane coverage
+
+| Lane | Topology | Rules |
+| --- | --- | --- |
+| `multihoming` (single relay, this branch) | sidecar + clab merge | failover narrative (DF, outage/recovery cycles) |
+| `multihoming-ha` (relay HA, #49 branch) | standalone snapshot | failover narrative (DF, FRR crash, relay outages) |
+| `kind` | sidecar + clab merge (+ kind speakers) | generic lifecycle |
+| `ipsec` | sidecar + clab merge (+ tunnel sessions) | generic lifecycle |
+| `emulated` | sidecar + clab merge (+ EVPN session) | generic lifecycle |
+
+Every lane gets the generic rules: nodes light up as the run provisions them,
+harness markers flip states, and **any failed/unreachable task paints its node
+amber until it recovers** — so failing health checks show on the canvas
+regardless of curation. The failover-specific rules are keyed by task name and
+host attribution, so they apply to whichever lane runs those tasks.
+
+## Where the model comes from (and what is hand-written)
+
+- The containerlab files in `test/e2e/topology/` are the source of truth:
+  nodes, links and interfaces are parsed from them on every page load, so
+  editing a topology and refreshing the browser updates the canvas.
+- Sidecars in `server/topologies/` add *presentation*: roles, groups,
+  coordinates, virtual nodes (kind pods, logical sessions) and curated config
+  links. The `multihoming-ha` sidecar is a standalone snapshot because its
+  clab file lives on the feature branch; once that merges, it becomes a
+  clab-merged sidecar like the others.
+- The rules engine (`server/rules.mjs`) is intentionally hand-written: mapping
+  "this task means that node went down" is lane knowledge, expressed as
+  data (task-name patterns + host attribution), not code paths. The generic
+  rules cover every lane; curated ones layer the failover narrative on top.
+
+## Standalone export (CI artifacts, no server)
+
+Any log can be baked into a single self-contained HTML file that runs the same
+UI with an embedded player — no Node server, works from `file://` or as a
+static artifact:
+
+```bash
+node index.mjs --export <lab_dir>/ansible.log --topology multihoming-ha --out viewer.html
+```
+
+That is the bridge to CI: the e2e lane already tee's `ansible.log` into the
+artifact dir Prow serves, so anyone can download a run's log from the Prow
+page, export it locally, and share the HTML (in a PR, on a static host, or
+back into artifacts). In exports, the embedded player drives the same
+controls (pause, step, speed, scrub); reference search and the repo source
+viewer need the live server against a checkout.
 
 ## Three sources, one viewer
 

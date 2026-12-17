@@ -8,5 +8,10 @@ export default defineConfig({
     proxy: {
       '/api': 'http://127.0.0.1:8899',
     },
+    // The embedded player imports the shared pure pacing engine from the
+    // server package (no Node APIs in it).
+    fs: {
+      allow: ['..', '../..'],
+    },
   },
 });

@@ -6,6 +6,7 @@ import React from 'react';
 import { Title, EmptyState, EmptyStateVariant, EmptyStateHeader, EmptyStateBody } from '@patternfly/react-core';
 import { SearchIcon, AngleRightIcon } from '@patternfly/react-icons';
 import { STATUS_TEXT } from './state.js';
+import { fetchReferences, hasServer } from './api.js';
 
 const KIND_LABEL = {
   physical: 'Physical link (clab)',
@@ -17,21 +18,17 @@ export const EdgePanel = ({ link, state, onSeek, onOpenSource, onGoNode }) => {
   const [refs, setRefs] = React.useState(null);
 
   React.useEffect(() => {
-    if (!link) return;
+    if (!link || !hasServer()) return;
     let cancelled = false;
     setRefs(null);
     Promise.all(
-      [link.source, link.target].map((n) =>
-        fetch(`/api/references?name=${encodeURIComponent(n)}`)
-          .then((r) => r.json())
-          .then((rows) => (Array.isArray(rows) ? rows : []))
-      )
+      [link.source, link.target].map((n) => fetchReferences(n))
     ).then(([a, b]) => {
       if (cancelled) return;
       // merge, dedupe by path:line, cap
       const seen = new Set();
       const merged = [];
-      for (const r of [...a, ...b]) {
+      for (const r of [...(a ?? []), ...(b ?? [])]) {
         const key = `${r.path}:${r.lineNo}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -108,7 +105,9 @@ export const EdgePanel = ({ link, state, onSeek, onOpenSource, onGoNode }) => {
 
       <div className="ega-section">
         <div className="ega-section-title">Configs</div>
-        {refs === null ? (
+        {!hasServer() ? (
+          <p className="ega-hint">Standalone export: reference search needs the live viewer.</p>
+        ) : refs === null ? (
           <span className="ega-muted"><SearchIcon /> searching the checkout…</span>
         ) : refs.length === 0 ? (
           <span className="ega-muted">No references to these nodes in this checkout.</span>

@@ -1,37 +1,39 @@
-// Replay engine: turns a parsed event list into a paced stream the UI folds into
-// graph state, with pause / speed / seek controls. Also supports tailing a live
-// ansible.log (the file entrypoint_e2e.sh tee's during a run).
-//
-// The log has no timestamps, so pacing is synthesized per event type and scaled
-// by the speed factor. Retries get a longer beat -- they are the visible
-// "waiting for convergence" moments.
+// Replay and tail engines for the server. Pacing (speed, pause, seek,
+// pause-at-phase) lives in the pure pacing.mjs Pacer, shared with the
+// standalone export's embedded player.
 
 import fs from 'node:fs';
 import { LogParser } from './parse.mjs';
 import { createCtx, actionsFor } from './rules.mjs';
-
-const BASE_DELAY = {
-  marker: 350,
-  play: 500,
-  task: 220,
-  result: 60,
-  retry: 900,
-  'play-recap': 40,
-  recap: 40,
-};
+import { Pacer } from './pacing.mjs';
 
 export class Replayer {
-  constructor({ topology, speed = 60, mode = 'replay' }) {
+  constructor({ topology, speed = 60 }) {
+    this.pacer = new Pacer({ speed });
+    this.pacer.onMessage = (msg) => {
+      // Actions are computed per event before emission (fold order matters).
+      if (msg.type === 'event') {
+        msg.actions = actionsFor(msg.event, this.ctx);
+      }
+      this.emit(msg);
+    };
     this.topology = topology;
-    this.speed = speed;
-    this.mode = mode;
-    this.events = [];
+    this.ctx = createCtx(topology);
     this.subscribers = new Set();
-    this.cursor = 0;
-    this.running = false;
-    this.paused = false;
-    this.timer = null;
-    this.resetCtx();
+    this.events = [];
+  }
+
+  get running() {
+    return this.pacer.running;
+  }
+  get paused() {
+    return this.pacer.paused;
+  }
+  get speed() {
+    return this.pacer.speed;
+  }
+  get cursor() {
+    return this.pacer.cursor;
   }
 
   resetCtx() {
@@ -40,7 +42,8 @@ export class Replayer {
 
   loadEvents(events) {
     this.events = events;
-    this.cursor = 0;
+    this.pacer.events = events;
+    this.pacer.cursor = 0;
     this.resetCtx();
   }
 
@@ -53,88 +56,17 @@ export class Replayer {
     for (const fn of this.subscribers) fn(msg);
   }
 
-  snapshotActions(from = 0) {
-    // Fold events [from, end) through a fresh ctx, returning the actions --
-    // used for seek (the client re-folds from a reset).
-    const ctx = createCtx(this.topology);
-    const out = [];
-    for (const ev of this.events.slice(from)) out.push(...actionsFor(ev, ctx));
-    return out;
-  }
-
   start() {
-    if (this.running) return;
-    this.running = true;
-    this.emit({ type: 'reset', count: this.events.length });
-    this.tick();
+    this.pacer.start();
   }
 
   stop() {
-    this.running = false;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+    this.pacer.stop();
   }
 
   control(op, arg) {
-    switch (op) {
-      case 'pause':
-        this.paused = true;
-        break;
-      case 'resume':
-        this.paused = false;
-        if (this.running) this.schedule(0);
-        break;
-      case 'speed':
-        this.speed = Math.max(1, Number(arg) || 1);
-        break;
-      case 'restart':
-        this.cursor = 0;
-        this.resetCtx();
-        this.emit({ type: 'reset', count: this.events.length });
-        this.paused = false;
-        if (this.running) this.schedule(0);
-        break;
-      case 'seek': {
-        const target = Math.max(0, Math.min(Number(arg) || 0, this.events.length));
-        // Re-fold state after the seek point: re-emit every event up to target
-        // as a burst, then continue paced playback.
-        this.cursor = 0;
-        this.resetCtx();
-        this.emit({ type: 'reset', count: this.events.length, burst: true });
-        let i = 0;
-        for (; i < target; i++) this.emitEvent(i);
-        this.cursor = target;
-        if (!this.paused && this.running) this.schedule(0);
-        break;
-      }
-    }
-    this.emit({ type: 'status', paused: this.paused, speed: this.speed, cursor: this.cursor, count: this.events.length });
-  }
-
-  emitEvent(i) {
-    const ev = this.events[i];
-    const actions = actionsFor(ev, this.ctx);
-    this.cursor = i + 1;
-    this.emit({ type: 'event', index: i, event: ev, actions });
-  }
-
-  schedule(baseDelayMs) {
-    if (this.timer) clearTimeout(this.timer);
-    const delay = baseDelayMs / this.speed;
-    this.timer = setTimeout(() => this.tick(), delay);
-  }
-
-  tick() {
-    if (!this.running || this.paused) return;
-    if (this.cursor >= this.events.length) {
-      this.emit({ type: 'done' });
-      return;
-    }
-    const i = this.cursor;
-    this.emitEvent(i);
-    const ev = this.events[i];
-    const base = BASE_DELAY[ev.type] ?? 150;
-    this.schedule(base);
+    if (op === 'seek' || op === 'restart') this.resetCtx();
+    this.pacer.control(op, arg);
   }
 }
 
@@ -152,13 +84,15 @@ export class Tailer extends Replayer {
     this.offset = 0;
     this.parser = new LogParser();
     this.watcher = null;
+    this.pacer.speed = 1;
   }
 
   start() {
-    this.running = true;
+    this.pacer.running = true;
     this.emit({ type: 'reset', count: 0, tail: true });
     this.poll();
     this.watcher = fs.watchFile(this.logPath, { interval: 1000 }, () => this.poll());
+    this.emit(this.pacer.status());
   }
 
   stop() {
@@ -185,8 +119,11 @@ export class Tailer extends Replayer {
     }
     for (const ev of this.parser.push(text.split('\n'))) {
       this.events.push(ev);
-      this.emitEvent(this.events.length - 1);
+      this.pacer.events = this.events;
+      const msg = { type: 'event', index: this.events.length - 1, event: ev };
+      msg.actions = actionsFor(ev, this.ctx);
+      this.emit(msg);
     }
-    this.emit({ type: 'status', paused: false, speed: 1, cursor: this.cursor, count: this.events.length });
+    this.emit(this.pacer.status());
   }
 }

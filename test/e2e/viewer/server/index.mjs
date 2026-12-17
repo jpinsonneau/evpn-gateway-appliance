@@ -25,7 +25,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listTopologies, getTopology } from './topology.mjs';
 import { Replayer, Tailer, loadLogFile } from './replay.mjs';
+import { createCtx, actionsFor } from './rules.mjs';
 import { AraLive } from './ara.mjs';
+import { buildStandalone } from './export.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const UI_DIST = path.resolve(here, '..', 'ui', 'dist');
@@ -286,6 +288,52 @@ if (fs.existsSync(UI_DIST)) {
   app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(UI_DIST, 'index.html')));
 } else {
   app.get('/', (_req, res) => res.send('UI not built: run `npm run build` in test/e2e/viewer/ui, or use `npm run dev` there.'));
+}
+
+
+// Standalone export: `node index.mjs --export <ansible.log> --topology <id> --out <file>`
+// Bakes topology + events (with graph actions) + raw log lines into a single
+// HTML file that runs the same UI anywhere -- no server, works from file:// or
+// as a static CI artifact (see "Prow artifacts" in the README).
+const exportLog = arg('export');
+if (exportLog) {
+  const outPath = arg('out', 'ega-e2e-viewer.html');
+  const topo = getTopology(arg('topology') ?? 'multihoming-ha');
+  if (!topo) {
+    console.error(`error: unknown topology ${arg('topology')}`);
+    process.exit(1);
+  }
+  if (!fs.existsSync(exportLog)) {
+    console.error(`error: log not found: ${exportLog}`);
+    process.exit(1);
+  }
+  const distDir = path.resolve(here, '..', 'ui', 'dist');
+  if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+    console.error('error: UI not built; run `npm install && npm run build` in test/e2e/viewer/ui');
+    process.exit(1);
+  }
+  const events = loadLogFile(exportLog);
+  const ctx = createCtx(topo);
+  const journal = events.map((event, index) => ({
+    type: 'event',
+    index,
+    event,
+    actions: actionsFor(event, ctx),
+  }));
+  const logLines = fs.readFileSync(exportLog, 'utf8').split('\n');
+  const html = buildStandalone({
+    topology: topo,
+    journal,
+    logLines,
+    logName: path.basename(exportLog),
+    distDir,
+  });
+  fs.writeFileSync(outPath, html);
+  console.log(
+    `standalone export: ${outPath} (${(html.length / 1024 / 1024).toFixed(1)} MiB, ` +
+      `${journal.length} events, topology ${topo.id})`
+  );
+  process.exit(0);
 }
 
 const boot = arg('topology') || arg('log') || arg('tail') || arg('ara') ? 'cli' : null;

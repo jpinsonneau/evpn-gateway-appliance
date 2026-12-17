@@ -1,0 +1,35 @@
+{
+  "id": "multihoming",
+  "clab": "multihoming.clab.yml",
+  "name": "Multihoming lane (single relay)",
+  "description": "The all-active multihoming e2e lane on this branch: appliance-a/b form one Ethernet Segment behind the edge host's LACP bundle, one relay carries the EVPN control plane, and a workload node terminates the cloud side. Nodes and links come from the clab file; this sidecar adds layout, roles and the VXLAN overlay.",
+  "family": "multihoming",
+  "groupsList": [
+    { "id": "onprem", "label": "On-prem (edge + appliances)" },
+    { "id": "cloud", "label": "Cloud (relay + workload)" }
+  ],
+  "groups": {
+    "appliance-a": "onprem",
+    "appliance-b": "onprem",
+    "edge-host": "onprem",
+    "relay": "cloud",
+    "workload": "cloud"
+  },
+  "roles": {
+    "appliance-a": "vtep",
+    "appliance-b": "vtep",
+    "edge-host": "edge",
+    "relay": "relay",
+    "workload": "workload"
+  },
+  "coordinates": {
+    "edge-host": { "x": 140, "y": 280 },
+    "appliance-a": { "x": 360, "y": 190 },
+    "appliance-b": { "x": 360, "y": 380 },
+    "relay": { "x": 640, "y": 280 },
+    "workload": { "x": 900, "y": 280 }
+  },
+  "virtualLinks": [
+    { "source": "edge-host", "target": "workload", "kind": "overlay", "label": "VXLAN", "note": "VXLAN data path across the stretch; the logical path the ping checks exercise." }
+  ]
+}
