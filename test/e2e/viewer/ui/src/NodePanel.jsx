@@ -86,12 +86,12 @@ export const NodePanel = ({ node, state, topology, epoch, onSeek, onOpenSource, 
 
       {topology?.snapshotNote ? <p className="ega-snapshot">{topology.snapshotNote}</p> : null}
 
-      <Section title="Status timeline" hint={`${timeline.length} transition${timeline.length === 1 ? '' : 's'} — click to jump the replay there`}>
+      <Section title="Status timeline" hint={onSeek ? `${timeline.length} transition${timeline.length === 1 ? '' : 's'} — click to jump there and pause` : `${timeline.length} transition${timeline.length === 1 ? '' : 's'}`}>
         {timeline.length === 0 ? (
           <span className="ega-muted">No state changes recorded yet.</span>
         ) : (
           timeline.map((t, i) => (
-            <div key={i} className="ega-timeline-row" onClick={() => onSeek(t.index)}>
+            <div key={i} className="ega-timeline-row" onClick={onSeek ? () => onSeek(t.index) : undefined} style={onSeek ? undefined : { cursor: 'default' }}>
               <span className={`ega-chip ${statusClass(t.status)}`}>{t.status}</span>
               <span className="ega-timeline-task">{t.task}</span>
               <span className="ega-muted">#{t.index}</span>

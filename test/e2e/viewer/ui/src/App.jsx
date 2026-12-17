@@ -215,6 +215,15 @@ const App = () => {
   // standalone exports. Live tail freezes through the pause button instead.
   const canPace = status.mode === 'replay' || embedded;
 
+  // Jump to an event and pause there: every time-navigation affordance (feed
+  // rows, ribbon phases, node/edge timelines, scrubber release) lands in
+  // inspect mode instead of immediately running away from the moment.
+  const seekTo = (idx) => {
+    if (!canPace) return;
+    control('pause');
+    control('seek', idx);
+  };
+
   return (
     <Page header={
       <Masthead>
@@ -299,9 +308,9 @@ const App = () => {
               max={state?.count || status.count || 0}
               value={scrubValue}
               onChange={(e) => setScrubValue(Number(e.target.value))}
-              onMouseUp={() => control('seek', scrubValue)}
-              onTouchEnd={() => control('seek', scrubValue)}
-              disabled={status.mode !== 'replay' && !embedded}
+              onMouseUp={() => canPace && seekTo(scrubValue)}
+              onTouchEnd={() => canPace && seekTo(scrubValue)}
+              disabled={!canPace}
               aria-label="Scrub through the run"
             />
             <span style={{ fontSize: 12, color: '#c7c9cb', minWidth: 90, textAlign: 'right' }}>
@@ -402,7 +411,7 @@ const App = () => {
           <PhaseRibbon
             phases={state?.phases ?? []}
             currentPhase={currentPhase}
-            onSeek={canPace ? (idx) => control('seek', idx) : null}
+            onSeek={canPace ? seekTo : null}
             count={state?.count}
           />
           <div className="ega-main">
@@ -444,14 +453,14 @@ const App = () => {
                 <Tab eventKey="source" title={<TabTitleText>Source</TabTitleText>} />
                 <Tab eventKey="glossary" title={<TabTitleText>Glossary</TabTitleText>} />
               </Tabs>
-              {tab === 'feed' ? <TaskFeed events={state?.events ?? []} currentTask={currentTask} /> : null}
+              {tab === 'feed' ? <TaskFeed events={state?.events ?? []} currentTask={currentTask} onSeek={canPace ? seekTo : null} /> : null}
               {tab === 'details' && selection?.type === 'node' ? (
                 <NodePanel
                   node={selectedNode}
                   state={state}
                   topology={topology}
                   epoch={epoch}
-                  onSeek={(idx) => control('seek', idx)}
+                  onSeek={canPace ? seekTo : null}
                   onOpenSource={openSource}
                   onOpenLog={openLog}
                 />
@@ -460,7 +469,7 @@ const App = () => {
                 <EdgePanel
                   link={selectedLink}
                   state={state}
-                  onSeek={(idx) => control('seek', idx)}
+                  onSeek={canPace ? seekTo : null}
                   onOpenSource={openSource}
                   onGoNode={(id) => onSelect(id)}
                 />

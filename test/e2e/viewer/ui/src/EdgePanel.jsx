@@ -89,12 +89,12 @@ export const EdgePanel = ({ link, state, onSeek, onOpenSource, onGoNode }) => {
 
       <div className="ega-section">
         <div className="ega-section-title">Status timeline</div>
-        <div className="ega-section-hint">{timeline.length} transition{timeline.length === 1 ? '' : 's'} — click to jump the replay there</div>
+        <div className="ega-section-hint">{onSeek ? `${timeline.length} transition${timeline.length === 1 ? '' : 's'} — click to jump there and pause` : `${timeline.length} transition${timeline.length === 1 ? '' : 's'}`}</div>
         {timeline.length === 0 ? (
           <span className="ega-muted">No state changes recorded yet.</span>
         ) : (
           timeline.map((t, i) => (
-            <div key={i} className="ega-timeline-row" onClick={() => onSeek(t.index)}>
+            <div key={i} className="ega-timeline-row" onClick={onSeek ? () => onSeek(t.index) : undefined} style={onSeek ? undefined : { cursor: 'default' }}>
               <span className={`ega-chip ega-chip-${t.status}`}>{t.status}</span>
               <span className="ega-timeline-task">{t.task}</span>
               <span className="ega-muted">#{t.index}</span>

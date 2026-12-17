@@ -109,7 +109,11 @@ export function applyEvent(state, msg, topology) {
   s.overlayActive = overlayActive;
   s.phases = phases;
   // Cap memory: the feed only shows the tail, so keep the last 400 events.
-  s.events = s.events.length > 400 ? [...s.events.slice(-399), event] : [...s.events, event];
+  // The event's stream index rides along so feed rows can seek back to it.
+  s.events =
+    s.events.length > 400
+      ? [...s.events.slice(-399), { ...event, index }]
+      : [...s.events, { ...event, index }];
   return s;
 }
 

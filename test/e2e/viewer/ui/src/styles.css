@@ -621,3 +621,14 @@ body,
 .ega-error {
   color: #ff5a5a;
 }
+
+/* --- clickable feed rows (seek-and-pause) ---------------------------------- */
+
+.ega-clickable {
+  cursor: pointer;
+}
+
+.ega-clickable:hover {
+  background: #2e3235;
+  outline: 1px solid #3c4448;
+}
