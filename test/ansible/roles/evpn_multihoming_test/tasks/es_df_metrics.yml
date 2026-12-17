@@ -19,11 +19,11 @@
     lines: "{{ es_df_series.results | map(attribute='stdout_lines') | list }}"
     df_votes: >-
       {{ lines | flatten
-         | select('match', '^ega_evpn_es_df\{' + esi + '"\} [01]$')
+         | select('match', '^ega_evpn_es_df\{esi="' + esi + '"\} [01]$')
          | map('regex_replace', '^.* ([01])$', '\\1') | map('int') | list }}
     eligible_votes: >-
       {{ lines | flatten
-         | select('match', '^ega_evpn_es_eligible\{' + esi + '"\} [01]$')
+         | select('match', '^ega_evpn_es_eligible\{esi="' + esi + '"\} [01]$')
          | map('regex_replace', '^.* ([01])$', '\\1') | map('int') | list }}
     fresh: >-
       {{ lines | flatten | select('match', '^ega_evpn_es_probe_success 1$') | list | length }}
