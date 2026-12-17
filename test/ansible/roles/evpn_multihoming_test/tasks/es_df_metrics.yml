@@ -27,17 +27,19 @@
          | map('regex_replace', '^.* ([01])$', '\\1') | map('int') | list }}
     fresh: >-
       {{ lines | flatten | select('match', '^ega_evpn_es_probe_success 1$') | list | length }}
+    eligible_df_count: >-
+      {{ df_votes | zip(eligible_votes) | map('join', ' ') | select('equalto', '1 1') | list | length }}
   ansible.builtin.assert:
     that:
       - fresh == groups['onprem_appliances'] | length
       - df_votes | length == groups['onprem_appliances'] | length
       - eligible_votes | length == groups['onprem_appliances'] | length
-      # A steady-state segment has exactly one DF among its eligible members.
-      # During a failure the caller sets expected_df_count for the members
-      # that remain; a member cut from its access link reports not eligible,
-      # so its vote drops out of the DF count by the same rule the alert uses.
-      - (df_votes | zip(eligible_votes) | selectattr('1', 'equalto', 1)
-         | map(attribute='0') | sum) == expected_df_count | default(1)
+      # A steady-state segment has exactly one DF among its eligible members,
+      # counted the same way the alert does: a member votes DF only when both
+      # its df and eligible series are 1. During a failure the caller sets
+      # expected_df_count for the members that remain; a member cut from its
+      # access link reports not eligible, so its vote drops out.
+      - eligible_df_count == expected_df_count | default(1)
     fail_msg: >-
       The DF state series do not match the segment state:
       {{ lines | flatten | list }}
