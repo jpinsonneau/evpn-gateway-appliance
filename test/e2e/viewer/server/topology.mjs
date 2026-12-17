@@ -19,8 +19,12 @@ import yaml from 'js-yaml';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SIDECAR_DIR = path.join(here, 'topologies');
 // The containerlab topologies live in the e2e harness dir: test/e2e/topology
-// (this file is in test/e2e/viewer/server).
-const CLAB_DIR = path.resolve(here, '..', '..', 'topology');
+// (this file is in test/e2e/viewer/server). EGA_VIEWER_CLAB_DIR overrides it —
+// the e2e lane points it at its staged lab dir so the export reflects the
+// topology that actually ran.
+const CLAB_DIR = process.env.EGA_VIEWER_CLAB_DIR
+  ? path.resolve(process.env.EGA_VIEWER_CLAB_DIR)
+  : path.resolve(here, '..', '..', 'topology');
 const REPO_ROOT = path.resolve(here, '..', '..', '..', '..');
 
 export function listTopologies() {
@@ -52,10 +56,21 @@ function loadSidecar(file) {
     // A standalone snapshot already carries nodes/links; normalize ids.
     return { ...raw, id: raw.id ?? file.replace(/\.json$/, '') };
   }
-  // Sidecar adds presentation to a clab file.
+  // Sidecar adds presentation to a clab file; nodes/links come from the clab
+  // file. Pick the served keys explicitly: raw also carries merge hints
+  // (roles, groups map, coordinates) that must not leak into the model the UI
+  // consumes (e.g. its `groups` map would shadow the `groupsList` array).
   const clabFile = path.join(CLAB_DIR, raw.clab);
   const topo = fromClab(raw.id, clabFile, raw);
-  return { ...topo, ...raw, nodes: topo.nodes, links: topo.links, id: raw.id ?? file.replace(/\.json$/, '') };
+  return {
+    ...topo,
+    id: raw.id ?? file.replace(/\.json$/, ''),
+    name: raw.name ?? topo.name,
+    description: raw.description ?? topo.description,
+    family: raw.family ?? topo.family,
+    snapshotNote: raw.snapshotNote,
+    branchUrl: raw.branchUrl,
+  };
 }
 
 // Parse a containerlab topology into viewer nodes/links.

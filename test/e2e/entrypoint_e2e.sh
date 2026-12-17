@@ -187,6 +187,27 @@ run_scenario() (
 		fi
 		ee_playbook "$playbook"
 	done
+
+	# Standalone topology-viewer export, into the artifacts dir. The file name is
+	# load-bearing: OpenShift Prow's Spyglass `html` lens renders artifacts matching
+	# .*-summary.*\.html inline on the job page (see the lens regex list in
+	# openshift/release core-services/prow/02_config/_config.yaml), and this rides that
+	# existing pattern (the "path A" exposure; renaming needs a matching openshift/release
+	# change). Best-effort only: a failed export must never fail the lane.
+	viewer_export() {
+		local log="${lab_dir}/ansible.log"
+		local out="${EGA_ARTIFACT_DIR}/e2e-viewer-summary.html"
+		command -v node >/dev/null 2>&1 || { echo ">> viewer export skipped: no node" >&2; return 0; }
+		[ -s "$log" ] || { echo ">> viewer export skipped: empty ansible.log" >&2; return 0; }
+		# Point the viewer at the staged topology dir so the canvas matches the lab that ran.
+		EGA_VIEWER_CLAB_DIR="${lab_dir}" node "${self_dir}/viewer/server/export-cli.mjs" \
+			--export "$log" \
+			--topology "$(basename "${EGA_TOPOLOGY}" .clab.yml)" \
+			--out "$out" || echo ">> viewer export failed (ignored)" >&2
+		[ -s "$out" ] && echo ">> viewer export: ${out}"
+	}
+	viewer_export
+
 	echo ">> scenario ${scenario} complete"
 )
 

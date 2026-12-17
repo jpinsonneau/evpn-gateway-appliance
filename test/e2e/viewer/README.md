@@ -23,7 +23,7 @@ routes), and selecting a node shows its role and recent activity.
   │ │        ═══▶ VXLAN edge-host ⇢ ha-probe    │ │                 │ │
   │ └────────────────────────────────────────────┘ └─────────────────┘ │
   └────────────────────────────────────────────────────────────────────┘
-```text
+```
 
 ## What you can do
 
@@ -93,6 +93,24 @@ back into artifacts). In exports, the embedded player drives the same
 controls (pause, step, speed, scrub); reference search and the repo source
 viewer need the live server against a checkout.
 
+### Spyglass exposure (path A)
+
+The e2e lane also emits the export automatically: `entrypoint_e2e.sh` writes
+`e2e-viewer-summary.html` into `EGA_ARTIFACT_DIR/<scenario>/` after each
+scenario, using the UI dist baked into the CI image (`Dockerfile.ci`).
+
+**The file name is load-bearing**: OpenShift Prow's Spyglass has an `html`
+lens that renders artifacts matching `.*-summary.*\.html` inline on the job
+page (see the lens regex list in `openshift/release`
+`core-services/prow/02_config/_config.yaml`). Riding that existing pattern
+("path A") means no `openshift/release` change is needed. If the name ever
+changes, that config needs a matching one-line regex — the entrypoint and
+Dockerfile comments mark this coupling.
+
+Best-effort by design: a failed export logs a warning and never fails the
+lane. The export reflects the topology that actually ran — the viewer reads
+the staged clab file from the scenario's lab dir.
+
 ## Three sources, one viewer
 
 | Mode | What it shows | When to use |
@@ -124,7 +142,7 @@ node index.mjs --topology multihoming-ha --tail <lab_dir>/ansible.log
 
 # follow an ARA server
 node index.mjs --topology multihoming-ha --ara http://127.0.0.1:8000
-```text
+```
 
 Start it with no flags to pick a source from the UI. In dev, run `npm run dev`
 in `ui/` for hot reload (proxies `/api` to the server).
@@ -180,7 +198,7 @@ ansible.log (tee'd)      ARA API server           clab topology files
   │ state.js folds the stream; TopologyCanvas reflects it into  │
   │ the graph; TaskFeed/NodePanel/Glossary/PhaseRibbon panels    │
   └──────────────────────────────────────────────────────────────┘
-```text
+```
 
 - **Fold model:** every SSE message is an event plus the graph actions it
   triggers. The client folds messages into state, so *seek* is just
@@ -217,7 +235,7 @@ viewer/
 │   └── topologies/         curated topology snapshots
 └── ui/                     Vite + React + PatternFly (npm install && npm run build)
     └── src/                App, canvas, feed, node/edge panels, source viewer, glossary, ribbon
-```text
+```
 
 Node-only dev tool: nothing here runs in CI, and `make check` ignores it.
 Keep commits to this directory self-contained.

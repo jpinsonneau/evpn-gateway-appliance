@@ -4,9 +4,20 @@
 // runs the same UI with an embedded player -- no Node server needed.
 //
 // The bundle (ui/dist) must be built first: `npm run build` in ui/.
+//
+// Two entrypoints share this: index.mjs --export (dev) and export-cli.mjs
+// (the e2e lane's artifact step, deliberately free of the express dependency).
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { loadLogFile } from './replay.mjs';
+import { getTopology } from './topology.mjs';
+import { createCtx, actionsFor } from './rules.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = path.resolve(here, '..', 'ui', 'dist');
 
 const MIME = {
   '.woff2': 'font/woff2',
@@ -44,4 +55,34 @@ export function buildStandalone({ topology, journal, logLines, logName, distDir 
   html = html.replace('<head>', `<head>\n<script>window.__EGA_EMBED__=${embedJson};</script>`);
 
   return html;
+}
+
+// Full export pipeline: parse the log, fold it through the rules engine, and
+// write the standalone HTML. Returns { events, bytes }.
+export function exportStandalone({ logPath, topologyId, outPath, distDir = DIST_DIR }) {
+  const topo = getTopology(topologyId);
+  if (!topo) throw new Error(`unknown topology: ${topologyId}`);
+  if (!fs.existsSync(logPath)) throw new Error(`log not found: ${logPath}`);
+  if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+    throw new Error(`UI not built (missing ${distDir}/index.html); run \`npm install && npm run build\` in test/e2e/viewer/ui`);
+  }
+
+  const events = loadLogFile(logPath);
+  const ctx = createCtx(topo);
+  const journal = events.map((event, index) => ({
+    type: 'event',
+    index,
+    event,
+    actions: actionsFor(event, ctx),
+  }));
+  const logLines = fs.readFileSync(logPath, 'utf8').split('\n');
+  const html = buildStandalone({
+    topology: topo,
+    journal,
+    logLines,
+    logName: path.basename(logPath),
+    distDir,
+  });
+  fs.writeFileSync(outPath, html);
+  return { events: journal.length, bytes: html.length, topology: topo.id };
 }
