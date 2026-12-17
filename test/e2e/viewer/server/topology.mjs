@@ -86,7 +86,10 @@ export function fromClab(id, clabFile, sidecar = {}) {
     id: name,
     label: labels[name] ?? name,
     kind: def?.kind ?? 'linux',
-    role: roleOf[name] ?? 'node',
+    // Curated role first; else infer from the node name so new/renamed nodes
+    // still render with the right icon and generic behavior without touching
+    // the sidecar. Patterns follow the repo's clab naming conventions.
+    role: roleOf[name] ?? inferRole(name),
     group: groupOf[name] ?? null,
     mgmtIp: def?.['mgmt-ipv4'] ?? null,
     // Curated coordinates when present, otherwise a spiral-ish grid.
@@ -137,6 +140,25 @@ export function fromClab(id, clabFile, sidecar = {}) {
 function gridPosition(i) {
   const perRow = 4;
   return { x: 100 + (i % perRow) * 160, y: 100 + Math.floor(i / perRow) * 140 };
+}
+
+// Infer a node's viewer role from the repo's clab naming conventions, so a
+// renamed or newly added node renders correctly without a sidecar edit.
+const ROLE_PATTERNS = [
+  [/^appliance/, 'vtep'],
+  [/^relay/, 'relay'],
+  [/^tgw|^transport/, 'transport'],
+  [/^edge/, 'edge'],
+  [/speaker/, 'speaker'],
+  [/workload|^ha-probe|^probe/, 'workload'],
+  [/-br$|^kind-br|bridge/, 'bridge'],
+];
+
+function inferRole(name) {
+  for (const [re, role] of ROLE_PATTERNS) {
+    if (re.test(name)) return role;
+  }
+  return 'node';
 }
 
 function defaultGroups(nodes) {

@@ -50,6 +50,16 @@ export function buildStandalone({ topology, journal, logLines, logName, distDir 
   // Modulepreload hints are useless in a single file.
   html = html.replace(/<link[^>]*rel="modulepreload"[^>]*>/g, '');
 
+  // Completeness check: every referenced asset must have been inlined. Vite's
+  // dist shape is a build-time contract; if a Vite upgrade changes it, fail
+  // the export loudly instead of shipping a page with broken references.
+  for (const leftover of html.matchAll(/(?:src|href)="(\/?assets\/[^"]+)"/g)) {
+    throw new Error(`export inliner missed an asset: ${leftover[1]}`);
+  }
+  if (/url\((['"]?)(\/?assets\//.test(html)) {
+    throw new Error('export inliner missed a CSS asset reference');
+  }
+
   const embed = { topology, journal, logLines, logName, count: journal.length };
   const embedJson = JSON.stringify(embed).replace(/</g, '\\u003c');
   html = html.replace('<head>', `<head>\n<script>window.__EGA_EMBED__=${embedJson};</script>`);

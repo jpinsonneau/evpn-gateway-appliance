@@ -76,6 +76,47 @@ host attribution, so they apply to whichever lane runs those tasks.
   data (task-name patterns + host attribution), not code paths. The generic
   rules cover every lane; curated ones layer the failover narrative on top.
 
+## Maintenance and couplings
+
+The viewer is fail-soft by design: almost nothing crashes it, so the risk is
+silent decay, not errors. `make check` enforces the drift-prone couplings; the
+rest are derived or documented here.
+
+**Enforced by the selftest** (`server/selftest.mjs`, wired into `make check`
+via `test/unit/test_viewer_rules.py`):
+
+- every task-name rule still matches real task text in `test/ansible` —
+  renaming a task fails CI instead of silently breaking the view;
+- every marker rule still matches a harness `echo` line;
+- a synthetic log folds into the expected actions (parser shapes, host and
+  delegate attribution, marker lifecycle, generic failure rules).
+
+**Derived where the data already knows** (no maintenance):
+
+- node roles fall back to name-pattern inference (`appliance*` → vtep,
+  `relay*` → relay, `speaker*` → speaker, …), so new or renamed clab nodes
+  render correctly without a sidecar edit;
+- ARA results carry their delegated host, so live-mode attribution matches
+  the log parser;
+- clab files drive nodes/links on every page load.
+
+**Deliberately hand-written** (lane knowledge, kept as data in `rules.mjs`):
+what each failover task means for a node — the task regexes. Rules matching
+tasks that only exist on the relay-HA branch carry `sourceCheck: false` until
+that branch merges; the selftest then enforces them automatically.
+
+**External contracts** (marked where used):
+
+- the Spyglass `html`-lens artifact pattern — entrypoint and Dockerfile
+  comments;
+- ansible's default-callback output format — a pinned `ansible-core` bump
+  away from changing; breaks loudly (empty parse);
+- Vite's dist shape for the export inliner — breaks loudly (the export throws
+  on any un-inlined asset reference);
+- PatternFly v5 / react-topology APIs — breaks loudly (image build fails);
+- ARA's API shapes — pinned `ara==1.8.0` in the EE recipe so drift is a
+  deliberate bump, not a surprise.
+
 ## Standalone export (CI artifacts, no server)
 
 Any log can be baked into a single self-contained HTML file that runs the same

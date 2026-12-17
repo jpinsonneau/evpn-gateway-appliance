@@ -97,11 +97,17 @@ export class AraLive {
       this.maxResultId = r.id;
       const task = this.tasks.get(r.task) ?? { name: `task ${r.task}`, playName: null };
       const host = this.hosts.get(r.host) ?? `host ${r.host}`;
+      // ARA records the delegated host per result; use it so rules attribute
+      // delegated tasks (e.g. "Take the appliance access link down" ->
+      // appliance-a) the same way the log parser does.
+      const delegate = Array.isArray(r.delegated_to) && r.delegated_to.length > 0
+        ? this.hosts.get(r.delegated_to[0]) ?? r.delegated_to[0]
+        : null;
       const ev = {
         type: 'result',
         status: r.status === 'unreachable' ? 'fatal' : r.status,
         host,
-        delegate: null,
+        delegate,
         item: null,
         task: task.name,
         play: task.playName ?? this.playName,

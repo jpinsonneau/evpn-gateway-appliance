@@ -29,7 +29,9 @@ export function createCtx(topology) {
 
 // Markers are harness lines (">> containerlab deploy: ..."), see entrypoint_e2e.sh.
 // The parser strips the ">> " prefix; match on the text body.
-const MARKER_RULES = [
+// Exported for selftest.mjs, which fails CI when a rule stops matching the
+// echo lines it was written against.
+export const MARKER_RULES = [
   { re: /^containerlab deploy/, action: (ctx) => setAllPhysical(ctx, 'provisioning') },
   { re: /^kind cluster /, action: (ctx) => setByRole(ctx, 'speaker', 'provisioning') },
   { re: /^frr-k8s ready/, action: (ctx) => setByRole(ctx, 'speaker', 'up') },
@@ -39,7 +41,10 @@ const MARKER_RULES = [
 
 // Task rules fire on result events. `who` resolves the node a task acted on:
 // the delegated host when present, otherwise the run host.
-const TASK_RULES = [
+// Exported for selftest.mjs, which fails CI when a regex stops matching any
+// task name in the test collection -- renaming a task without updating these
+// is otherwise a silent break of the viewer.
+export const TASK_RULES = [
   {
     // --- appliance access-link outage cycle -------------------------------
     re: /Take the appliance uplink down for the full outage/,
@@ -117,8 +122,13 @@ const TASK_RULES = [
   },
   {
     // --- relay outage cycles ----------------------------------------------
+    // Relay-HA tasks: these exist only on the relay-HA lane branch (PR #49)
+    // until it merges; sourceCheck stays off so the selftest does not demand
+    // task text that this branch does not carry. Flip sourceCheck to true (or
+    // drop the field) when #49 merges.
     re: /Disconnect the relay from the fabric/,
     status: ['ok', 'changed'],
+    sourceCheck: false,
     enter: (ctx, who) => (ctx.disconnectedRelay = who),
     action: (ctx, who) => [
       { type: 'node', id: who, status: 'down' },
@@ -128,23 +138,32 @@ const TASK_RULES = [
   {
     re: /Reconnect the selected relay to the fabric/,
     status: ['ok', 'changed'],
+    sourceCheck: false,
     action: (ctx, who) => [{ type: 'node', id: who, status: 'recovering' }],
   },
   {
     re: /Wait for the restored relay to receive EVPN routes from all peers/,
     status: ['ok'],
+    sourceCheck: false,
     action: (ctx, who) => [{ type: 'node', id: who, status: 'up' }],
   },
   {
     // --- traffic / overlay moments ----------------------------------------
+    // anyHost: traffic checks run from localhost / delegated workload hosts;
+    // the overlay pulse does not attribute to `who`.
     re: /Verify (zero-loss VXLAN traffic|the recovered overlay delivers every ping|the baseline VXLAN path)/,
     status: ['ok'],
+    anyHost: true,
     action: () => [{ type: 'overlay', active: true }],
   },
   {
     // --- kind workload ------------------------------------------------------
+    // Probe pod creation lives on the relay-HA lane branch (PR #49); flip
+    // sourceCheck on when #49 merges. anyHost: the k8s task runs on localhost.
     re: /Create the probe pod on the production stretch/,
     status: ['ok', 'changed'],
+    anyHost: true,
+    sourceCheck: false,
     action: (ctx) => setByRole(ctx, 'workload', 'up'),
   },
 ];
@@ -198,7 +217,10 @@ export function actionsFor(ev, ctx) {
       if (!rule.re.test(ev.task)) continue;
       if (rule.status && !rule.status.includes(ev.status)) continue;
       if (rule.enter) rule.enter(ctx, ctx.nodeIds.has(who) ? who : null);
-      if (rule.action && ctx.nodeIds.has(who)) actions.push(...rule.action(ctx, who));
+      // anyHost: the action does not attribute to the result's host (overlay
+      // pulses, workload-pod creation run from localhost), so don't gate it
+      // on `who` being a topology node.
+      if (rule.action && (rule.anyHost || ctx.nodeIds.has(who))) actions.push(...rule.action(ctx, who));
     }
   }
 
