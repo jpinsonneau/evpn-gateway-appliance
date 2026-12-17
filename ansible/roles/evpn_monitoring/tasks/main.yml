@@ -146,16 +146,34 @@
         state: started
       when: not ansible_check_mode
 
-    - name: Wait for node-exporter to serve the DF state series
-      ansible.builtin.uri:
-        url: http://127.0.0.1:9100/metrics
-        return_content: true
-        timeout: 10
-      register: _evpn_monitoring_es_df
-      until: _evpn_monitoring_es_df.content is search('ega_evpn_es_df\\{')
-      retries: 12
-      delay: 5
+    - name: Validate the DF state producer output
       when: not ansible_check_mode
+      block:
+        - name: Wait for node-exporter to serve the DF state series
+          ansible.builtin.uri:
+            url: http://127.0.0.1:9100/metrics
+            return_content: true
+            timeout: 10
+          register: _evpn_monitoring_es_df
+          until: _evpn_monitoring_es_df.status == 200 and _evpn_monitoring_es_df.content is search('ega_evpn_es_df\\{')
+          retries: 24
+          delay: 5
+      rescue:
+        - name: Collect the node-exporter failure evidence
+          ansible.builtin.command: "{{ item }}"
+          register: _evpn_monitoring_es_df_evidence
+          changed_when: false
+          loop:
+            - systemctl status node-exporter.service --no-pager -l
+            - journalctl -u node-exporter.service -n 30 --no-pager
+            - podman ps -a --filter name=node_exporter
+          failed_when: false
+
+        - name: Report that the DF state series is not served
+          ansible.builtin.fail:
+            msg: >-
+              node-exporter did not serve the DF state series on {{ inventory_hostname }}:
+              {{ _evpn_monitoring_es_df_evidence.results | map(attribute='stdout') | join('\n---\n') }}
 
 - name: Remove the ES DF state producer
   when:
