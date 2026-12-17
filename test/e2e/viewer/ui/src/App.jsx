@@ -261,7 +261,7 @@ const App = () => {
                   aria-label="Pause at each phase"
                   isChecked={autoPauseOn}
                   isDisabled={!canControl || status.mode === 'ara'}
-                  onChange={(checked) => control('autoPause', checked ? 'play' : 'off')}
+                  onChange={(_event, checked) => control('autoPause', checked ? 'play' : 'off')}
                 />
                 pause per phase
               </span>

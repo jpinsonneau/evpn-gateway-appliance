@@ -56,7 +56,7 @@ export function buildStandalone({ topology, journal, logLines, logName, distDir 
   for (const leftover of html.matchAll(/(?:src|href)="(\/?assets\/[^"]+)"/g)) {
     throw new Error(`export inliner missed an asset: ${leftover[1]}`);
   }
-  if (/url\((['"]?)(\/?assets\//.test(html)) {
+  if (/url\((['"]?)(\/?assets\/)/.test(html)) {
     throw new Error('export inliner missed a CSS asset reference');
   }
 

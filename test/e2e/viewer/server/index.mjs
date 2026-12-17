@@ -161,6 +161,7 @@ app.get('/api/status', (_req, res) => {
     speed: source.speed,
     cursor: source.cursor,
     count: source.events?.length ?? null,
+    autoPause: source.pacer?.autoPauseOn ?? null,
   });
 });
 
