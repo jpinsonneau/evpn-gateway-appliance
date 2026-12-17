@@ -50,6 +50,6 @@ else
   exit 0
 fi
 
-printf '# HELP ega_evpn_es_probe_success The last DF-state read and parse succeeded (1) or not (0).\n# TYPE ega_evpn_es_probe_success gauge\nga_evpn_es_probe_success %s\n' "$probe_success" >> "$tmp_file"
+printf '# HELP ega_evpn_es_probe_success The last DF-state read and parse succeeded (1) or not (0).\n# TYPE ega_evpn_es_probe_success gauge\nega_evpn_es_probe_success %s\n' "$probe_success" >> "$tmp_file"
 chmod 0644 "$tmp_file"
 mv "$tmp_file" "$prom_file"

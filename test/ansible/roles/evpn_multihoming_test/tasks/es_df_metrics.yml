@@ -41,5 +41,7 @@
       # access link reports not eligible, so its vote drops out.
       - eligible_df_count == expected_df_count | default(1)
     fail_msg: >-
-      The DF state series do not match the segment state:
+      The DF state series do not match the segment state
+      (df={{ df_votes }}, eligible={{ eligible_votes }}, fresh={{ fresh }},
+      eligible_df_count={{ eligible_df_count }}, expected={{ expected_df_count | default(1) }}):
       {{ lines | flatten | list }}
