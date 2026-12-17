@@ -14,9 +14,9 @@
 //   ara     poll a running ARA API server (see README for enabling the callback)
 //
 // Usage:
-//   node index.mjs --topology multihoming-ha --log /path/to/ansible.log [--speed 120]
-//   node index.mjs --topology multihoming-ha --tail /path/to/ansible.log
-//   node index.mjs --topology multihoming-ha --ara http://127.0.0.1:8000
+//   node index.mjs --topology multihoming --log /path/to/ansible.log [--speed 120]
+//   node index.mjs --topology multihoming --tail /path/to/ansible.log
+//   node index.mjs --topology multihoming --ara http://127.0.0.1:8000
 //   node index.mjs   # idle; pick a source from the UI
 
 import express from 'express';
@@ -67,7 +67,7 @@ app.get('/api/topology/:id', (req, res) => {
 });
 
 function startSource({ mode, logPath, topologyId, speed, araUrl }) {
-  const topo = getTopology(topologyId) ?? getTopology('multihoming-ha');
+  const topo = getTopology(topologyId) ?? getTopology('multihoming');
   if (!topo) throw new Error('no topology available');
   if (source) source.stop?.();
   source = null;
@@ -300,7 +300,7 @@ if (exportLog) {
   try {
     const { events, bytes, topology } = exportStandalone({
       logPath: exportLog,
-      topologyId: arg('topology') ?? 'multihoming-ha',
+      topologyId: arg('topology') ?? 'multihoming',
       outPath: arg('out', 'ega-e2e-viewer.html'),
     });
     console.log(`standalone export: ${arg('out', 'ega-e2e-viewer.html')} (${(bytes / 1024 / 1024).toFixed(1)} MiB, ${events} events, topology ${topology})`);

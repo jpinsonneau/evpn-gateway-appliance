@@ -61,7 +61,7 @@ const App = () => {
   const [scrubValue, setScrubValue] = React.useState(0);
   const [epoch, setEpoch] = React.useState(0);
   const [sourceForm, setSourceForm] = React.useState({
-    topologyId: 'multihoming-ha',
+    topologyId: 'multihoming',
     mode: 'replay',
     logPath: '',
     araUrl: 'http://127.0.0.1:8000',
@@ -75,7 +75,7 @@ const App = () => {
       .then((r) => r.json())
       .then((list) => {
         setTopologies(list);
-        const def = list.find((t) => t.id === 'multihoming-ha') ?? list[0];
+        const def = list.find((t) => t.id === 'multihoming') ?? list[0];
         if (def) setSourceForm((f) => ({ ...f, topologyId: def.id }));
         return fetch(`/api/topology/${def.id}`).then((r) => r.json());
       })

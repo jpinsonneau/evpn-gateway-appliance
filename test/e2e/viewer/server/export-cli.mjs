@@ -27,7 +27,7 @@ if (!logPath || !outPath) {
 try {
   const { events, bytes, topology } = exportStandalone({
     logPath,
-    topologyId: topologyId ?? 'multihoming-ha',
+    topologyId: topologyId ?? 'multihoming',
     outPath,
   });
   console.log(`standalone export: ${outPath} (${(bytes / 1024 / 1024).toFixed(1)} MiB, ${events} events, topology ${topology})`);

@@ -117,6 +117,13 @@ export function fromClab(id, clabFile, sidecar = {}) {
     }
   }
 
+  // Curated per-node config sources from the sidecar (roles, checks, fixtures).
+  const extraSources = sidecar.nodeSources ?? {};
+  for (const n of nodes) {
+    const extra = extraSources[n.id];
+    if (extra) n.sources = [...(n.sources ?? []), ...extra];
+  }
+
   // Sidecar-only virtual nodes (e.g. kind-cluster pods a clab file does not model).
   for (const [name, def] of Object.entries(sidecar.virtualNodes ?? {})) {
     nodes.push({ id: name, virtual: true, ...def });

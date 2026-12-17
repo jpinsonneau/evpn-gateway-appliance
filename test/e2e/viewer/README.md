@@ -49,8 +49,7 @@ routes), and selecting a node shows its role and recent activity.
 
 | Lane | Topology | Rules |
 | --- | --- | --- |
-| `multihoming` (single relay, this branch) | sidecar + clab merge | failover narrative (DF, outage/recovery cycles) |
-| `multihoming-ha` (relay HA, #49 branch) | standalone snapshot | failover narrative (DF, FRR crash, relay outages) |
+| `multihoming` (relay HA, kind speakers) | sidecar + clab merge | failover narrative (DF, FRR crash, relay outages) |
 | `kind` | sidecar + clab merge (+ kind speakers) | generic lifecycle |
 | `ipsec` | sidecar + clab merge (+ tunnel sessions) | generic lifecycle |
 | `emulated` | sidecar + clab merge (+ EVPN session) | generic lifecycle |
@@ -68,9 +67,7 @@ host attribution, so they apply to whichever lane runs those tasks.
   editing a topology and refreshing the browser updates the canvas.
 - Sidecars in `server/topologies/` add *presentation*: roles, groups,
   coordinates, virtual nodes (kind pods, logical sessions) and curated config
-  links. The `multihoming-ha` sidecar is a standalone snapshot because its
-  clab file lives on the feature branch; once that merges, it becomes a
-  clab-merged sidecar like the others.
+  links.
 - The rules engine (`server/rules.mjs`) is intentionally hand-written: mapping
   "this task means that node went down" is lane knowledge, expressed as
   data (task-name patterns + host attribution), not code paths. The generic
@@ -101,9 +98,7 @@ via `test/unit/test_viewer_rules.py`):
 - clab files drive nodes/links on every page load.
 
 **Deliberately hand-written** (lane knowledge, kept as data in `rules.mjs`):
-what each failover task means for a node — the task regexes. Rules matching
-tasks that only exist on the relay-HA branch carry `sourceCheck: false` until
-that branch merges; the selftest then enforces them automatically.
+what each failover task means for a node — the task regexes. Every task rule is cross-checked against the real task text on this branch.
 
 **External contracts** (marked where used):
 
@@ -124,7 +119,7 @@ UI with an embedded player — no Node server, works from `file://` or as a
 static artifact:
 
 ```bash
-node index.mjs --export <lab_dir>/ansible.log --topology multihoming-ha --out viewer.html
+node index.mjs --export <lab_dir>/ansible.log --topology multihoming --out viewer.html
 ```
 
 That is the bridge to CI: the e2e lane already tee's `ansible.log` into the
@@ -175,23 +170,24 @@ cd ../ui && npm install && npm run build
 
 # replay a lane's log (try one speed first; 60x ≈ 2 min for a full lane)
 cd ../server
-node index.mjs --topology multihoming-ha --log <lab_dir>/ansible.log --speed 60
+node index.mjs --topology multihoming --log <lab_dir>/ansible.log --speed 60
 # → http://127.0.0.1:8899
 
 # tail a run in progress
-node index.mjs --topology multihoming-ha --tail <lab_dir>/ansible.log
+node index.mjs --topology multihoming --tail <lab_dir>/ansible.log
 
 # follow an ARA server
-node index.mjs --topology multihoming-ha --ara http://127.0.0.1:8000
+node index.mjs --topology multihoming --ara http://127.0.0.1:8000
 ```
 
 Start it with no flags to pick a source from the UI. In dev, run `npm run dev`
 in `ui/` for hot reload (proxies `/api` to the server).
 
-The default `multihoming-ha` topology is a standalone snapshot of the relay-HA
-lane (two relays, kind speakers). Every `topology/*.clab.yml` is also
-auto-discovered (grid layout, generic rules), so the other lanes can be viewed
-today and curated sidecars can be added beside it.
+The default `multihoming` topology is the curated sidecar for the relay-HA
+lane: nodes and links come from `test/e2e/topology/multihoming.clab.yml`, and
+the sidecar adds layout, the kind pods and the logical sessions. Every
+`topology/*.clab.yml` is also auto-discovered (grid layout, generic rules), so
+the other lanes can be viewed today and curated sidecars can be added beside it.
 
 ## Enabling ARA recording in the lane (opt-in)
 
@@ -215,7 +211,7 @@ the EE image; `entrypoint_e2e.sh` wires the env):
 EGA_ARA_API=http://127.0.0.1:8000 bash test/e2e/run.sh
 ```
 
-**3.** Point the viewer at it: `node index.mjs --topology multihoming-ha --ara http://127.0.0.1:8000`
+**3.** Point the viewer at it: `node index.mjs --topology multihoming --ara http://127.0.0.1:8000`
 — or browse the ARA UI itself at the same URL.
 
 Security note: ARA records task output. The lane's keys are test-only by

@@ -122,13 +122,8 @@ export const TASK_RULES = [
   },
   {
     // --- relay outage cycles ----------------------------------------------
-    // Relay-HA tasks: these exist only on the relay-HA lane branch (PR #49)
-    // until it merges; sourceCheck stays off so the selftest does not demand
-    // task text that this branch does not carry. Flip sourceCheck to true (or
-    // drop the field) when #49 merges.
     re: /Disconnect the relay from the fabric/,
     status: ['ok', 'changed'],
-    sourceCheck: false,
     enter: (ctx, who) => (ctx.disconnectedRelay = who),
     action: (ctx, who) => [
       { type: 'node', id: who, status: 'down' },
@@ -138,13 +133,11 @@ export const TASK_RULES = [
   {
     re: /Reconnect the selected relay to the fabric/,
     status: ['ok', 'changed'],
-    sourceCheck: false,
     action: (ctx, who) => [{ type: 'node', id: who, status: 'recovering' }],
   },
   {
     re: /Wait for the restored relay to receive EVPN routes from all peers/,
     status: ['ok'],
-    sourceCheck: false,
     action: (ctx, who) => [{ type: 'node', id: who, status: 'up' }],
   },
   {
@@ -158,12 +151,10 @@ export const TASK_RULES = [
   },
   {
     // --- kind workload ------------------------------------------------------
-    // Probe pod creation lives on the relay-HA lane branch (PR #49); flip
-    // sourceCheck on when #49 merges. anyHost: the k8s task runs on localhost.
+    // anyHost: the k8s task runs on localhost.
     re: /Create the probe pod on the production stretch/,
     status: ['ok', 'changed'],
     anyHost: true,
-    sourceCheck: false,
     action: (ctx) => setByRole(ctx, 'workload', 'up'),
   },
 ];
